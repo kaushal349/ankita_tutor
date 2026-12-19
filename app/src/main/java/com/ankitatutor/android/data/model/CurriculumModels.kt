@@ -131,14 +131,14 @@ data class TeacherTopic(
     val day: Int,
     val goal: String,
     val complexity: ComplexityInfo? = null,
-    val useCaseEn: String = "",
-    val useCaseHi: String = "",
-    val linkedDsa: List<String> = emptyList(),
     val step1: LessonStep,
     val animation: AnimationSpec,
     val check: CrossQuestionSpec,
     val step2: LessonStep,
     val typed: TypedExplainSpec,
+    val useCaseEn: String = "",
+    val useCaseHi: String = "",
+    val linkedDsa: List<String> = emptyList(),
 )
 
 @Serializable
@@ -158,13 +158,13 @@ data class AnimationSpec(
 @Serializable
 data class AnimationFrame(
     val caption: String,
-    val captionHi: String = "",
     val items: List<String>,
     val highlighted: List<Int> = emptyList(),
     val done: List<Int> = emptyList(),
     val dimmed: List<Int> = emptyList(),
     val pointers: String = "",
     val note: String = "",
+    val captionHi: String = "",
     val noteHi: String = "",
 ) {
     fun pointerMap(): Map<Int, String> {
@@ -188,12 +188,12 @@ data class CrossQuestionSpec(
     val explanation: String,
     val altTitle: String,
     val altBody: String,
-    val altBodyHi: String = "",
     val altAnimation: AnimationSpec,
     val retry: McqItem,
     val simple: String,
-    val simpleHi: String = "",
     val harder: McqItem,
+    val altBodyHi: String = "",
+    val simpleHi: String = "",
 )
 
 @Serializable
