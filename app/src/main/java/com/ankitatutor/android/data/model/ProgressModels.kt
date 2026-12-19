@@ -134,10 +134,21 @@ data class ChatMessage(
 )
 
 @Serializable
+data class CloudKeyBackup(
+    val geminiKey: String = "",
+    val groqKey: String = "",
+    val githubToken: String = "",
+    val geminiModel: String = "",
+    val groqModel: String = "",
+    val tutorVoice: String = "",
+)
+
+@Serializable
 data class ProgressExportEnvelope(
     val app: String = "ankita-interview-tutor",
     val exportedAt: String,
     val progress: UserProgress,
+    val keyBackup: CloudKeyBackup? = null,
 )
 
 @Serializable

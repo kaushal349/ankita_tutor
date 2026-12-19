@@ -402,7 +402,7 @@ fun ProgressScreen(
                                 text = when {
                                     sync.hasDriveLink && sync.lastSyncedIso.isNotBlank() -> "Google Drive Auto-Sync active · ${sync.lastSyncedIso.take(16).replace("T", " ")}"
                                     sync.hasDriveLink -> "Google Drive sync file linked"
-                                    else -> "Sync all study progress & Intelligence Graph to Google Drive"
+                                    else -> "Auto-syncs progress, Intelligence Graph & API keys in the background (no manual sync needed)"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TutorTheme.colors.muted,

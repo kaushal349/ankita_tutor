@@ -55,7 +55,7 @@ class AiRateLimitException(
 class AiTutorClient(
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
         .build(),
     private val geminiBaseUrl: String = "https://generativelanguage.googleapis.com",
@@ -193,7 +193,8 @@ class AiTutorClient(
         config: AiKeyConfig,
         messages: List<ChatMessage>,
         systemPrompt: String,
-        maxOutputTokens: Int = 3600,
+        maxOutputTokens: Int = 16384,
+        jsonMode: Boolean = true,
     ): Result<AiReplyResult> = withContext(Dispatchers.IO) {
         val isLowEndGemini = config.geminiModel.contains("lite", ignoreCase = true) ||
             config.geminiModel.contains("2.0", ignoreCase = true) ||
@@ -216,6 +217,7 @@ class AiTutorClient(
                             systemPrompt = systemPrompt,
                             enableUrlContext = false,
                             maxOutputTokens = maxOutputTokens,
+                            responseMimeType = if (jsonMode) "application/json" else null,
                         )
                     })
                 }
@@ -227,7 +229,7 @@ class AiTutorClient(
                         config = config.copy(groqModel = "qwen/qwen3.8-27b"),
                         messages = messages,
                         systemPrompt = systemPrompt,
-                        maxOutputTokens = maxOutputTokens,
+                        maxOutputTokens = maxOutputTokens.coerceAtMost(8192),
                     )
                 })
                 // Benchmark #2 free open-weight model backup: openai/gpt-oss-120b
@@ -236,7 +238,7 @@ class AiTutorClient(
                         config = config.copy(groqModel = "openai/gpt-oss-120b"),
                         messages = messages,
                         systemPrompt = systemPrompt,
-                        maxOutputTokens = maxOutputTokens,
+                        maxOutputTokens = maxOutputTokens.coerceAtMost(8192),
                     )
                 })
             }
@@ -404,7 +406,10 @@ class AiTutorClient(
                     "generationConfig",
                     buildJsonObject {
                         put("temperature", JsonPrimitive(0.3))
-                        put("maxOutputTokens", JsonPrimitive(1100))
+                        put("maxOutputTokens", JsonPrimitive(4096))
+                        if (isThinkingGeminiModel(config.geminiModel)) {
+                            put("thinkingConfig", buildJsonObject { put("thinkingLevel", JsonPrimitive("LOW")) })
+                        }
                     },
                 )
             }
@@ -510,8 +515,11 @@ class AiTutorClient(
                     "generationConfig",
                     buildJsonObject {
                         put("temperature", JsonPrimitive(0.25))
-                        put("maxOutputTokens", JsonPrimitive(1100))
+                        put("maxOutputTokens", JsonPrimitive(4096))
                         put("responseMimeType", JsonPrimitive("application/json"))
+                        if (isThinkingGeminiModel(config.geminiModel)) {
+                            put("thinkingConfig", buildJsonObject { put("thinkingLevel", JsonPrimitive("LOW")) })
+                        }
                     },
                 )
             }
@@ -989,7 +997,7 @@ class AiTutorClient(
             }
         """.trimIndent()
         val sys = "You are a master computer science textbook author and Indian software engineering teacher. Output strictly valid JSON with 100% English visible text."
-        sendPremierLessonChat(config, listOf(ChatMessage("user", prompt)), sys, maxOutputTokens = 3600).mapCatching { reply ->
+        sendPremierLessonChat(config, listOf(ChatMessage("user", prompt)), sys, maxOutputTokens = 16384, jsonMode = true).mapCatching { reply ->
             val cleaned = reply.text
                 .replace(Regex("^```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("\\s*```$"), "")
@@ -1103,7 +1111,7 @@ class AiTutorClient(
             }
         """.trimIndent()
         val sys = "You are a dual-persona quality critic (beginner student + senior FAANG interviewer) and master CS educator. Return strictly valid JSON with 100% English text."
-        sendPremierLessonChat(config, listOf(ChatMessage("user", prompt)), sys, maxOutputTokens = 1600).mapCatching { reply ->
+        sendPremierLessonChat(config, listOf(ChatMessage("user", prompt)), sys, maxOutputTokens = 8192, jsonMode = true).mapCatching { reply ->
             val cleaned = reply.text
                 .replace(Regex("^```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("\\s*```$"), "")
@@ -1295,12 +1303,19 @@ class AiTutorClient(
         else -> "${(secs + 3599) / 3600} hr"
     }
 
+    private fun isThinkingGeminiModel(model: String): Boolean {
+        val m = model.lowercase()
+        return m.contains("helium") || m.contains("hydrogen") || m.contains("neon") ||
+            m.contains("carbon") || m.contains("gemini-4") || m.contains("gemini-3")
+    }
+
     private fun callGemini(
         config: AiKeyConfig,
         messages: List<ChatMessage>,
         systemPrompt: String,
         enableUrlContext: Boolean = false,
-        maxOutputTokens: Int = 900,
+        maxOutputTokens: Int = 4096,
+        responseMimeType: String? = null,
     ): String {
         val encodedModel = URLEncoder.encode(config.geminiModel, "UTF-8")
         val url = "${geminiBaseUrl.trimEnd('/')}/v1beta/models/$encodedModel:generateContent"
@@ -1338,6 +1353,12 @@ class AiTutorClient(
                 buildJsonObject {
                     put("temperature", JsonPrimitive(0.6))
                     put("maxOutputTokens", JsonPrimitive(maxOutputTokens))
+                    if (!responseMimeType.isNullOrBlank()) {
+                        put("responseMimeType", JsonPrimitive(responseMimeType))
+                    }
+                    if (isThinkingGeminiModel(config.geminiModel)) {
+                        put("thinkingConfig", buildJsonObject { put("thinkingLevel", JsonPrimitive("LOW")) })
+                    }
                 },
             )
         }
@@ -1375,7 +1396,7 @@ class AiTutorClient(
         config: AiKeyConfig,
         messages: List<ChatMessage>,
         systemPrompt: String,
-        maxOutputTokens: Int = 900,
+        maxOutputTokens: Int = 2048,
     ): String {
         val url = "${groqBaseUrl.trimEnd('/')}/openai/v1/chat/completions"
 

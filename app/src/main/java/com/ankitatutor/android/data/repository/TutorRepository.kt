@@ -1,6 +1,8 @@
 package com.ankitatutor.android.data.repository
 
 import android.content.Context
+import com.ankitatutor.android.data.model.AiKeyConfig
+import com.ankitatutor.android.data.model.CloudKeyBackup
 import com.ankitatutor.android.data.model.CurriculumData
 import com.ankitatutor.android.data.model.ProgressExportEnvelope
 import com.ankitatutor.android.data.model.UserProgress
@@ -69,14 +71,56 @@ class TutorRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Manual shareable export JSON — intentionally NEVER includes API keys.
+     */
     fun encodeExportJson(progress: UserProgress): String {
         val envelope = ProgressExportEnvelope(
             app = "ankita-interview-tutor",
             exportedAt = Instant.now().toString(),
             progress = progress,
+            keyBackup = null,
         )
         return json.encodeToString(envelope)
     }
+
+    /**
+     * Private Google Drive cloud sync bundle — backs up progress AND the user's BYOK keys
+     * inside their own Google Drive account so keys auto-load on sign-in / device switch.
+     */
+    fun encodeCloudSyncBundle(progress: UserProgress, keyConfig: AiKeyConfig): String {
+        val backup = if (keyConfig.hasAnyKey || keyConfig.githubToken.isNotBlank()) {
+            CloudKeyBackup(
+                geminiKey = keyConfig.geminiKey,
+                groqKey = keyConfig.groqKey,
+                githubToken = keyConfig.githubToken,
+                geminiModel = keyConfig.geminiModel,
+                groqModel = keyConfig.groqModel,
+                tutorVoice = keyConfig.tutorVoice,
+            )
+        } else {
+            null
+        }
+        val envelope = ProgressExportEnvelope(
+            app = "ankita-interview-tutor",
+            exportedAt = Instant.now().toString(),
+            progress = progress,
+            keyBackup = backup,
+        )
+        return json.encodeToString(envelope)
+    }
+
+    /**
+     * Extracts backed-up API keys from the user's private Google Drive sync bundle (if present).
+     */
+    fun extractCloudKeyBackup(rawJson: String): CloudKeyBackup? = runCatching {
+        val element = json.parseToJsonElement(rawJson)
+        if (element is JsonObject && "keyBackup" in element && element["keyBackup"] is JsonObject) {
+            json.decodeFromJsonElement<CloudKeyBackup>(element["keyBackup"]!!)
+        } else {
+            null
+        }
+    }.getOrNull()
 
     /**
      * Parses either a wrapped `{ "app": "...", "progress": { ... } }` export

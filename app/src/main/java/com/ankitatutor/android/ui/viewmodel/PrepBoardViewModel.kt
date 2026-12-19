@@ -241,6 +241,10 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                     paperScan = it.paperScan.copy(question = defaultPaperQ),
                 )
             }
+            // Hands-free startup auto-sync: pull progress + auto-restore backed-up API keys from Google Drive
+            if (syncState.hasDriveLink && syncState.autoSyncEnabled) {
+                syncWithGoogleDriveNow(silent = true)
+            }
         }
     }
 
@@ -268,7 +272,8 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         driveAutoSyncJob?.cancel()
         driveAutoSyncJob = viewModelScope.launch {
             delay(2500)
-            val payload = repository.encodeExportJson(_ui.value.progress)
+            val st = _ui.value
+            val payload = repository.encodeCloudSyncBundle(st.progress, st.keyConfig)
             driveSync.writeToDrive(payload).onSuccess { ts ->
                 _ui.update { it.copy(cloudSync = it.cloudSync.copy(lastSyncedIso = ts)) }
             }
@@ -296,7 +301,12 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val updated = withContext(Dispatchers.IO) { driveSync.saveAccount(email) }
             _ui.update { it.copy(cloudSync = updated) }
-            showToast("Signed in as $email")
+            if (updated.hasDriveLink) {
+                showToast("Signed in as $email — auto-syncing progress & keys...")
+                syncWithGoogleDriveNow(silent = false)
+            } else {
+                showToast("Signed in as $email · Link Drive file once for automatic key & progress sync")
+            }
         }
     }
 
@@ -324,20 +334,38 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun syncWithGoogleDriveNow() {
+    fun syncWithGoogleDriveNow(silent: Boolean = false) {
         if (_ui.value.cloudSyncBusy) return
         _ui.update { it.copy(cloudSyncBusy = true) }
         viewModelScope.launch {
-            // Pull & merge remote first if file already has content, then push merged state back
+            var restoredKeys = false
+            // Pull & merge remote progress + auto-restore backed-up API keys from private Google Drive file
             driveSync.readFromDrive().onSuccess { remoteRaw ->
                 if (remoteRaw.isNotBlank()) {
                     repository.parseAndMergeImport(_ui.value.progress, remoteRaw).onSuccess { merged ->
                         _ui.update { it.copy(progress = merged) }
                         progressWriteMutex.withLock { repository.saveProgress(merged) }
                     }
+                    repository.extractCloudKeyBackup(remoteRaw)?.let { backup ->
+                        val cur = _ui.value.keyConfig
+                        val mergedKeys = cur.copy(
+                            geminiKey = cur.geminiKey.ifBlank { backup.geminiKey },
+                            groqKey = cur.groqKey.ifBlank { backup.groqKey },
+                            githubToken = cur.githubToken.ifBlank { backup.githubToken },
+                            geminiModel = cur.geminiModel.ifBlank { backup.geminiModel.ifBlank { AiKeyConfig.DEFAULT_GEMINI_MODEL } },
+                            groqModel = cur.groqModel.ifBlank { backup.groqModel.ifBlank { AiKeyConfig.DEFAULT_GROQ_MODEL } },
+                            tutorVoice = cur.tutorVoice.ifBlank { backup.tutorVoice.ifBlank { AiKeyConfig.DEFAULT_TUTOR_VOICE } },
+                        )
+                        if (mergedKeys != cur) {
+                            withContext(Dispatchers.IO) { keyStore.save(mergedKeys) }
+                            _ui.update { it.copy(keyConfig = mergedKeys) }
+                            restoredKeys = true
+                        }
+                    }
                 }
             }
-            val payload = repository.encodeExportJson(_ui.value.progress)
+            val latest = _ui.value
+            val payload = repository.encodeCloudSyncBundle(latest.progress, latest.keyConfig)
             driveSync.writeToDrive(payload).onSuccess { ts ->
                 _ui.update {
                     it.copy(
@@ -345,10 +373,17 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                         cloudSync = it.cloudSync.copy(lastSyncedIso = ts),
                     )
                 }
-                showToast("Synced cleanly with Google Drive!")
+                if (!silent) {
+                    showToast(
+                        if (restoredKeys) "Synced with Google Drive & auto-loaded API keys!"
+                        else "Synced cleanly with Google Drive (auto-sync active)!",
+                    )
+                } else if (restoredKeys) {
+                    showToast("API keys auto-loaded from Google Drive backup")
+                }
             }.onFailure { err ->
                 _ui.update { it.copy(cloudSyncBusy = false) }
-                showToast(err.message ?: "Google Drive sync failed")
+                if (!silent) showToast(err.message ?: "Google Drive sync failed")
             }
         }
     }
@@ -1988,7 +2023,11 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         )
         _ui.update { it.copy(keyConfig = next, showKeySettings = false) }
         viewModelScope.launch(Dispatchers.IO) { keyStore.save(next) }
-        showToast("Keys saved securely in Android Keystore")
+        scheduleDriveAutoSync()
+        showToast(
+            if (_ui.value.cloudSync.hasDriveLink) "Keys saved in Keystore & auto-backed up to Google Drive"
+            else "Keys saved securely in Android Keystore",
+        )
     }
 
     fun clearApiKeys() {
