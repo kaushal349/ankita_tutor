@@ -1,8 +1,8 @@
 # PrepBoard Pure Native Jetpack Compose Release R8 / ProGuard Rules
 -keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,*Annotation*
 
-# Keep WorkManager custom worker constructor
--keep class com.ankitatutor.android.notifications.StudyReminderWorker {
+# Keep all WorkManager custom workers & constructors
+-keep class * extends androidx.work.ListenableWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 

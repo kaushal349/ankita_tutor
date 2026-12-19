@@ -151,6 +151,26 @@ class TutorRepository(private val context: Context) {
             file.writeText(json.encodeToString(topic))
         }
 
+    suspend fun savePendingTopic(topic: com.ankitatutor.android.data.model.TeacherTopic) =
+        withContext(Dispatchers.IO) {
+            val dir = File(context.cacheDir, "prepboard_pending").apply { mkdirs() }
+            val file = File(dir, "${topic.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.json")
+            file.writeText(json.encodeToString(topic))
+        }
+
+    suspend fun loadPendingTopic(topicId: String): com.ankitatutor.android.data.model.TeacherTopic? =
+        withContext(Dispatchers.IO) {
+            val file = File(File(context.cacheDir, "prepboard_pending"), "${topicId.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.json")
+            if (!file.exists()) return@withContext null
+            runCatching { json.decodeFromString<com.ankitatutor.android.data.model.TeacherTopic>(file.readText()) }.getOrNull()
+        }
+
+    suspend fun clearPendingTopic(topicId: String) =
+        withContext(Dispatchers.IO) {
+            val file = File(File(context.cacheDir, "prepboard_pending"), "${topicId.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.json")
+            runCatching { file.delete() }
+        }
+
     suspend fun listPreparedLessonIds(): Set<String> = withContext(Dispatchers.IO) {
         preparedLessonDir().listFiles()
             ?.filter { it.isFile && it.name.endsWith(".json") }

@@ -10,6 +10,8 @@ import android.net.Uri
 import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import com.ankitatutor.android.data.ai.AiTutorClient
 import com.ankitatutor.android.data.ai.RefinedFeedback
 import com.ankitatutor.android.data.model.AiKeyConfig
@@ -29,6 +31,8 @@ import com.ankitatutor.android.domain.AdaptiveEngine
 import com.ankitatutor.android.domain.InterviewTimerPresets
 import com.ankitatutor.android.domain.JavaWalkthroughCatalog
 import com.ankitatutor.android.domain.TypedEvaluation
+import com.ankitatutor.android.notifications.BackgroundWorkScheduler
+import com.ankitatutor.android.notifications.MasterclassPrepWorker
 import com.ankitatutor.android.notifications.StudyReminderScheduler
 import com.ankitatutor.android.ui.theme.AppThemeId
 import com.ankitatutor.android.voice.VoiceCoachManager
@@ -191,6 +195,8 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     private var prepJob: Job? = null
     private var speechJob: Job? = null
     private var driveAutoSyncJob: Job? = null
+    private var lastHandledPrepWorkId: java.util.UUID? = null
+    private var sawRunningPrepWork = false
     private var mediaPlayer: MediaPlayer? = null
     private var speechSeq = 0
     private val progressWriteMutex = Mutex()
@@ -245,6 +251,83 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
             if (syncState.hasDriveLink && syncState.autoSyncEnabled) {
                 syncWithGoogleDriveNow(silent = true)
             }
+            observeBackgroundPrepWork()
+        }
+    }
+
+    private fun observeBackgroundPrepWork() {
+        viewModelScope.launch {
+            WorkManager.getInstance(getApplication())
+                .getWorkInfosForUniqueWorkFlow(BackgroundWorkScheduler.PREP_WORK_NAME)
+                .collect { infos ->
+                    val info = infos.firstOrNull() ?: return@collect
+                    when (info.state) {
+                        WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED -> {
+                            sawRunningPrepWork = true
+                            val status = info.progress.getString(MasterclassPrepWorker.KEY_STATUS)
+                                .orEmpty()
+                                .ifBlank { "Running in background (safe to lock screen)..." }
+                            val done = info.progress.getInt(MasterclassPrepWorker.KEY_DONE, 0)
+                            val total = info.progress.getInt(MasterclassPrepWorker.KEY_TOTAL, 10).coerceAtLeast(1)
+                            _ui.update {
+                                it.copy(
+                                    prepActive = true,
+                                    prepDone = done,
+                                    prepTotal = total,
+                                    prepStatusLabel = status,
+                                )
+                            }
+                        }
+                        WorkInfo.State.SUCCEEDED -> {
+                            if (lastHandledPrepWorkId != info.id) {
+                                lastHandledPrepWorkId = info.id
+                                val topicId = info.outputData.getString(MasterclassPrepWorker.KEY_TOPIC_ID).orEmpty()
+                                val score = info.outputData.getInt(MasterclassPrepWorker.KEY_AUDIT_SCORE, 92)
+                                val preparedAll = runCatching { repository.loadAllPreparedLessons() }.getOrDefault(emptyList())
+                                val preparedIds = preparedAll.map { it.id }.toSet()
+                                val builtInIds = _ui.value.curriculum.topics.map { it.id }.toSet()
+                                val customOnly = preparedAll.filter { it.id !in builtInIds }
+                                val updatedTopic = preparedAll.firstOrNull { it.id == topicId }
+                                val cnt = withContext(Dispatchers.IO) { aiClient.ttsCacheCount() }
+                                _ui.update { st ->
+                                    val cur = st.teacher
+                                    st.copy(
+                                        prepActive = false,
+                                        prepStatusLabel = "",
+                                        ttsCacheCount = cnt,
+                                        preparedTopicIds = preparedIds,
+                                        customTopics = (customOnly + st.customTopics.filter { c -> customOnly.none { it.id == c.id } }),
+                                        preparedAuditScores = if (topicId.isNotBlank()) st.preparedAuditScores + (topicId to score) else st.preparedAuditScores,
+                                        teacher = if (cur != null && updatedTopic != null && cur.topic.id == updatedTopic.id) {
+                                            cur.copy(topic = updatedTopic)
+                                        } else {
+                                            cur
+                                        },
+                                    )
+                                }
+                                if (sawRunningPrepWork) {
+                                    sawRunningPrepWork = false
+                                    showToast("Masterclass ready offline (QC $score/100)!")
+                                }
+                            } else if (_ui.value.prepActive) {
+                                _ui.update { it.copy(prepActive = false, prepStatusLabel = "") }
+                            }
+                        }
+                        WorkInfo.State.FAILED -> {
+                            val err = info.outputData.getString(MasterclassPrepWorker.KEY_ERROR).orEmpty()
+                            _ui.update { it.copy(prepActive = false, prepStatusLabel = "") }
+                            if (sawRunningPrepWork && lastHandledPrepWorkId != info.id) {
+                                lastHandledPrepWorkId = info.id
+                                sawRunningPrepWork = false
+                                if (err.isNotBlank()) showToast(err)
+                            }
+                        }
+                        WorkInfo.State.CANCELLED -> {
+                            sawRunningPrepWork = false
+                            _ui.update { it.copy(prepActive = false, prepStatusLabel = "") }
+                        }
+                    }
+                }
         }
     }
 
@@ -269,6 +352,8 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     private fun scheduleDriveAutoSync() {
         val sync = _ui.value.cloudSync
         if (!sync.hasDriveLink || !sync.autoSyncEnabled) return
+        // Guarantee sync via WorkManager (NetworkType.CONNECTED + exponential backoff) even if app closes or is offline
+        BackgroundWorkScheduler.enqueueDriveSync(getApplication())
         driveAutoSyncJob?.cancel()
         driveAutoSyncJob = viewModelScope.launch {
             delay(2500)
@@ -842,16 +927,16 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
-     * openpilot 1.0–Inspired 3-Stage Core Lesson Engine (with Disengagement Replay & Thresholded Re-Draft):
-     * Stage 1 (Springbok Author): Generates deep Grokking/Erickson Masterclass via premier models, fed with learner disengagement replay.
-     * Stage 2 (World-Model Dual-Persona QC + Thresholded Re-Draft): Simulates beginner + FAANG interviewer; if score < 85/100, triggers Stage 2b targeted rewrite!
-     * Stage 3 (Scarab Offline Bundle): Persists best refined JSON + pre-caches deterministic Gemini 3.8 voice WAVs on disk.
+     * openpilot 1.0–Inspired 3-Stage Core Lesson Engine running in a true Android WorkManager
+     * foreground background service — keeps authoring, auditing, and caching offline audio even
+     * if you switch apps, lock your screen, or close PrepBoard!
      */
     fun prepareDeepMasterclass(topic: TeacherTopic) {
         if (_ui.value.prepActive) {
             prepJob?.cancel()
+            BackgroundWorkScheduler.cancelMasterclassPrep(getApplication())
             _ui.update { it.copy(prepActive = false, prepStatusLabel = "") }
-            showToast("Stopped preparing lesson — progress saved.")
+            showToast("Stopped background lesson preparation.")
             return
         }
         val cfg = _ui.value.keyConfig
@@ -861,120 +946,23 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         val hinglish = _ui.value.progress.hinglish
-        val disengagements = buildDisengagementReplayContext(_ui.value.progress)
         _ui.update {
             it.copy(
                 prepActive = true,
                 prepDone = 0,
                 prepTotal = topic.animation.frames.size + 3,
-                prepStatusLabel = "Stage 1/3 · Authoring Grokking-style class...",
+                prepStatusLabel = "Starting background Masterclass prep...",
             )
         }
         prepJob = viewModelScope.launch {
-            try {
-                val existing = repository.loadPreparedLesson(topic.id)
-                var auditScore = 92
-                val finalTopic = if (existing != null && existing.animation.frames.size >= 3) {
-                    existing
-                } else {
-                    val draftRes = aiClient.generateDeepMasterclass(
-                        config = cfg,
-                        baseTopic = topic,
-                        learnerDisengagements = disengagements,
-                    )
-                    if (draftRes.isFailure) {
-                        val errMsg = draftRes.exceptionOrNull()?.message
-                            ?: "Premier model temporarily unavailable — please try again shortly."
-                        showToast(errMsg)
-                        return@launch
-                    }
-                    var bestTopic = draftRes.getOrThrow()
-                    _ui.update { it.copy(prepStatusLabel = "Stage 2/3 · Beginner + Interviewer QC pass...") }
-                    val firstAudit = aiClient.simulateStudentAndRefineMasterclass(
-                        config = cfg,
-                        draftTopic = bestTopic,
-                        learnerDisengagements = disengagements,
-                    ).getOrNull()
-                    if (firstAudit != null) {
-                        auditScore = firstAudit.rewardScore
-                        bestTopic = firstAudit.patchedTopic
-                        // openpilot RL Rejection + Targeted Re-Draft when rewardScore < 85
-                        if (firstAudit.rewardScore < 85) {
-                            val directive = buildString {
-                                if (firstAudit.redraftDirective.isNotBlank()) append(firstAudit.redraftDirective).append(" ")
-                                if (firstAudit.fixesApplied.isNotEmpty()) append("Required fixes: ${firstAudit.fixesApplied.joinToString("; ")}")
-                            }.trim()
-                            _ui.update {
-                                it.copy(
-                                    prepStatusLabel = "Stage 2b/3 · QC ${firstAudit.rewardScore}/100 (< 85) — Re-drafting...",
-                                )
-                            }
-                            val redraft = aiClient.generateDeepMasterclass(
-                                config = cfg,
-                                baseTopic = bestTopic,
-                                learnerDisengagements = disengagements,
-                                redraftFeedback = directive,
-                            ).getOrNull()
-                            if (redraft != null) {
-                                _ui.update { it.copy(prepStatusLabel = "Stage 2b/3 · Re-verifying updated Masterclass...") }
-                                val secondAudit = aiClient.simulateStudentAndRefineMasterclass(
-                                    config = cfg,
-                                    draftTopic = redraft,
-                                    learnerDisengagements = disengagements,
-                                ).getOrNull()
-                                if (secondAudit != null && secondAudit.rewardScore >= auditScore) {
-                                    auditScore = secondAudit.rewardScore
-                                    bestTopic = secondAudit.patchedTopic
-                                } else if (secondAudit == null) {
-                                    bestTopic = redraft
-                                }
-                            }
-                        }
-                    }
-                    repository.savePreparedLesson(bestTopic)
-                    bestTopic
-                }
-                _ui.update { st ->
-                    val cur = st.teacher
-                    val updatedCustoms = st.customTopics.map { if (it.id == finalTopic.id) finalTopic else it }
-                    st.copy(
-                        teacher = if (cur != null && cur.topic.id == finalTopic.id) cur.copy(topic = finalTopic) else cur,
-                        customTopics = updatedCustoms,
-                        preparedTopicIds = st.preparedTopicIds + finalTopic.id,
-                        preparedAuditScores = st.preparedAuditScores + (finalTopic.id to auditScore),
-                        prepStatusLabel = "Stage 3/3 · Caching offline voice audio...",
-                    )
-                }
-                val slides = buildList {
-                    val intro = if (hinglish && finalTopic.useCaseSpeechHi.isNotBlank()) finalTopic.useCaseSpeechHi else finalTopic.useCaseEn
-                    if (intro.isNotBlank()) add(intro)
-                    finalTopic.animation.frames.forEach { fr ->
-                        add(
-                            if (hinglish && fr.speechHi.isNotBlank()) fr.speechHi
-                            else if (fr.note.isNotBlank()) "${fr.caption}. ${fr.note}" else fr.caption,
-                        )
-                    }
-                    add(finalTopic.step1.body)
-                }
-                if (cfg.geminiKey.isNotBlank()) {
-                    _ui.update { it.copy(prepDone = 0, prepTotal = slides.size) }
-                    withContext(Dispatchers.IO) {
-                        aiClient.preloadDeterministicSlides(cfg, slides, hinglish, paceDelayMs = 1500L) { d, t ->
-                            _ui.update {
-                                it.copy(
-                                    prepDone = d,
-                                    prepTotal = t,
-                                    prepStatusLabel = "Stage 3/3 · Caching audio ($d/$t)...",
-                                )
-                            }
-                        }
-                    }
-                }
-                showToast("Masterclass ready offline (Student QC: $auditScore/100)!")
-            } finally {
-                val cnt = withContext(Dispatchers.IO) { aiClient.ttsCacheCount() }
-                _ui.update { it.copy(prepActive = false, prepStatusLabel = "", ttsCacheCount = cnt) }
-            }
+            repository.savePendingTopic(topic)
+            BackgroundWorkScheduler.enqueueMasterclassPrep(
+                context = getApplication(),
+                topicId = topic.id,
+                topicTitle = topic.title,
+                hinglish = hinglish,
+            )
+            showToast("Preparing '${topic.title}' in background — safe to lock screen or switch apps!")
         }
     }
 
