@@ -32,7 +32,8 @@ data class UserProgress(
     val themeMode: String = ThemeMode.SYSTEM.name,
     val reminderEnabled: Boolean = true,
     val reminderHour: Int = 19,
-    val ttsEnabled: Boolean = false,
+    val ttsEnabled: Boolean = true,
+    val speechRate: Float = 1.0f,
     val competencyGraph: CompetencyGraph = CompetencyGraph(),
 )
 
@@ -143,6 +144,7 @@ data class ProgressExportEnvelope(
 data class AiKeyConfig(
     val geminiKey: String = "",
     val groqKey: String = "",
+    val githubToken: String = "",
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
     val groqModel: String = DEFAULT_GROQ_MODEL,
     val geminiTtsModel: String = DEFAULT_GEMINI_TTS_MODEL,

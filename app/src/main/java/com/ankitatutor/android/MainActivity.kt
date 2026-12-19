@@ -1,9 +1,11 @@
 package com.ankitatutor.android
 
 import android.Manifest
+import android.accounts.AccountManager
+import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -35,6 +37,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
@@ -47,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -54,16 +59,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.ankitatutor.android.ui.components.AppIcons
+import com.ankitatutor.android.ui.components.WhiteboardPlayer
 import com.ankitatutor.android.ui.screens.AiTutorScreen
+import com.ankitatutor.android.ui.screens.ApiKeySettingsDialog
 import com.ankitatutor.android.ui.screens.LearnScreen
 import com.ankitatutor.android.ui.screens.PracticeScreen
 import com.ankitatutor.android.ui.screens.ProgressScreen
@@ -74,6 +80,9 @@ import com.ankitatutor.android.ui.viewmodel.LearnView
 import com.ankitatutor.android.ui.viewmodel.MainTab
 import com.ankitatutor.android.ui.viewmodel.PrepBoardUiState
 import com.ankitatutor.android.ui.viewmodel.PrepBoardViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -115,7 +124,7 @@ class MainActivity : ComponentActivity() {
                     } ?: throw IllegalStateException("Unable to open destination file")
                 }
             }
-            res.onSuccess { vm.showToast("Progress exported to JSON!") }
+            res.onSuccess { vm.showToast("Progress exported to JSON") }
                 .onFailure { vm.showToast("Export failed: ${it.message}") }
         }
     }
@@ -136,6 +145,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val linkDriveCreateLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) vm.linkGoogleDriveUri(uri)
+    }
+
+    private val linkDriveOpenLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) vm.linkGoogleDriveUri(uri)
+    }
+
+    private val googleAccountLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { res ->
+        val email = res.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+        if (!email.isNullOrBlank()) {
+            vm.setGoogleAccount(email)
+        }
+    }
+
     private val micPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -150,10 +180,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val notificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { _ -> Unit }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.getString(KEY_PENDING_CAMERA_URI)?.let { raw ->
@@ -161,20 +187,36 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-
         setContent {
             val ui by vm.ui.collectAsStateWithLifecycle()
+            val isFullscreen = ui.fullscreenSpec != null
 
-            LaunchedEffect(ui.appTheme.isDark) {
+            // Sync status/nav bar appearance with theme & immersive cinema fullscreen
+            LaunchedEffect(ui.appTheme.isDark, isFullscreen) {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
-                controller.isAppearanceLightStatusBars = !ui.appTheme.isDark
-                controller.isAppearanceLightNavigationBars = !ui.appTheme.isDark
+                controller.isAppearanceLightStatusBars = !ui.appTheme.isDark && !isFullscreen
+                controller.isAppearanceLightNavigationBars = !ui.appTheme.isDark && !isFullscreen
+                if (isFullscreen) {
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+
+            // Auto-rotate to landscape in Movie Fullscreen mode, restore portrait on exit!
+            DisposableEffect(isFullscreen) {
+                requestedOrientation = if (isFullscreen) {
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+                onDispose {
+                    if (isFullscreen) {
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    }
+                }
             }
 
             AnkitaTutorTheme(appTheme = ui.appTheme) {
@@ -186,6 +228,13 @@ class MainActivity : ComponentActivity() {
                     onRequestMic = { target, cb -> requestMicAndListen(target, cb) },
                     onExportJson = { exportJsonLauncher.launch("prepboard-progress.json") },
                     onImportJson = { importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                    onGoogleSignIn = { launchGoogleAccountPicker() },
+                    onLinkDriveNew = { linkDriveCreateLauncher.launch("prepboard-drive-sync.json") },
+                    onLinkDriveExisting = { linkDriveOpenLauncher.launch(arrayOf("application/json", "*/*")) },
+                    onOpenExternalUrl = { url ->
+                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                            .onFailure { vm.showToast("Could not open browser") }
+                    },
                     onMoveToBackground = { moveTaskToBack(true) },
                 )
             }
@@ -202,6 +251,23 @@ class MainActivity : ComponentActivity() {
         vm.stopListening()
     }
 
+    private fun launchGoogleAccountPicker() {
+        runCatching {
+            val intent = AccountManager.newChooseAccountIntent(
+                null,
+                null,
+                arrayOf("com.google"),
+                null,
+                null,
+                null,
+                null,
+            )
+            googleAccountLauncher.launch(intent)
+        }.onFailure {
+            vm.showToast("Add a Google account in Android Settings to sign in")
+        }
+    }
+
     private fun launchCameraForPaperScan() {
         runCatching {
             val dir = File(cacheDir, "camera_scans").apply { mkdirs() }
@@ -215,10 +281,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    companion object {
-        private const val KEY_PENDING_CAMERA_URI = "prepboard_pending_camera_uri"
-    }
-
     private fun requestMicAndListen(target: String, onText: (String) -> Unit) {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             == PackageManager.PERMISSION_GRANTED
@@ -229,6 +291,10 @@ class MainActivity : ComponentActivity() {
             pendingMicCallback = onText
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    companion object {
+        private const val KEY_PENDING_CAMERA_URI = "prepboard_pending_camera_uri"
     }
 }
 
@@ -242,10 +308,21 @@ private fun PrepBoardRoot(
     onRequestMic: (target: String, onText: (String) -> Unit) -> Unit,
     onExportJson: () -> Unit,
     onImportJson: () -> Unit,
+    onGoogleSignIn: () -> Unit,
+    onLinkDriveNew: () -> Unit,
+    onLinkDriveExisting: () -> Unit,
+    onOpenExternalUrl: (String) -> Unit,
     onMoveToBackground: () -> Unit,
 ) {
+    val fullscreenSpec = ui.fullscreenSpec
+    // Immersive theater mode hides TopAppBar & Bottom NavigationBar during lessons & galleries!
+    val hideChrome = fullscreenSpec != null ||
+        (ui.tab == MainTab.LEARN && (ui.teacher != null || ui.galleryTopicId != null))
+
     BackHandler {
         when {
+            fullscreenSpec != null -> vm.closeFullscreenBoard()
+            ui.feedback.open -> vm.toggleFeedbackSheet(false)
             ui.articleReader.open -> vm.closeArticleReader()
             ui.showThemeSheet -> vm.toggleThemeSheet(false)
             ui.showVoiceSheet -> vm.toggleVoiceSheet(false)
@@ -259,92 +336,127 @@ private fun PrepBoardRoot(
         }
     }
 
+    // Dedicated 100% Fullscreen Landscape Cinema Whiteboard Overlay
+    if (fullscreenSpec != null) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            WhiteboardPlayer(
+                spec = fullscreenSpec,
+                hinglish = ui.progress.hinglish,
+                chalkMode = ui.chalkMode,
+                narrateEnabled = ui.narrateEnabled,
+                speechRate = ui.progress.speechRate,
+                prepActive = ui.prepActive,
+                prepDone = ui.prepDone,
+                prepTotal = ui.prepTotal,
+                isFullscreen = true,
+                onToggleChalk = { vm.toggleChalkMode() },
+                onToggleNarrate = { vm.toggleNarrate() },
+                onCycleSpeed = { vm.cycleSpeechRate() },
+                onToggleFullscreen = { vm.closeFullscreenBoard() },
+                onPrepareLesson = { slides -> vm.prepareLessonAudio(slides) },
+                onSpeak = { txt, done -> vm.speak(txt, onDone = done) },
+                onStopSpeaking = { vm.stopSpeaking() },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        return
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+            if (!hideChrome) {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "P",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                }
+                            }
+                            Column {
+                                Text("PrepBoard", style = MaterialTheme.typography.titleLarge)
+                            }
+                        }
+                    },
+                    actions = {
+                        // Crisp monochrome HI / EN language pill
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (ui.progress.hinglish) MaterialTheme.colorScheme.primaryContainer else TutorTheme.colors.surface2,
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .clickable { vm.toggleHinglish() },
                         ) {
                             Text(
-                                text = "PB",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                text = if (ui.progress.hinglish) "HI / EN" else "EN Only",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (ui.progress.hinglish) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                             )
                         }
-                        Text("PrepBoard", style = MaterialTheme.typography.titleLarge)
-                    }
-                },
-                actions = {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (ui.progress.hinglish) MaterialTheme.colorScheme.primaryContainer else TutorTheme.colors.surface2,
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .clickable { vm.toggleHinglish() },
-                    ) {
-                        Text(
-                            text = if (ui.progress.hinglish) "💬 Hinglish" else "💬 English",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (ui.progress.hinglish) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = TutorTheme.colors.surface2,
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .clickable { vm.toggleThemeSheet(true) },
-                    ) {
-                        Text(
-                            text = ui.appTheme.emoji,
-                            fontSize = 18.sp,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = TutorTheme.colors.surface2,
-                        modifier = Modifier
-                            .padding(end = 10.dp)
-                            .clickable { vm.toggleVoiceSheet(true) },
-                    ) {
-                        Text(
-                            text = "🔊",
-                            fontSize = 18.sp,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        )
-                    }
-                },
-            )
+                        IconButton(onClick = { vm.toggleThemeSheet(true) }) {
+                            Icon(
+                                imageVector = AppIcons.Palette,
+                                contentDescription = "Themes",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(21.dp),
+                            )
+                        }
+                        IconButton(onClick = { vm.toggleVoiceSheet(true) }) {
+                            Icon(
+                                imageVector = AppIcons.VolumeUp,
+                                contentDescription = "Voice Studio",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(21.dp),
+                            )
+                        }
+                    },
+                )
+            }
         },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                val tabs = listOf(
-                    Triple(MainTab.LEARN, "🎓", "Learn"),
-                    Triple(MainTab.PRACTICE, "📷", "Practice"),
-                    Triple(MainTab.AI, "✨", "AI Tutor"),
-                    Triple(MainTab.PROGRESS, "📊", "Progress"),
-                )
-                tabs.forEach { (tab, emoji, label) ->
-                    NavigationBarItem(
-                        selected = ui.tab == tab,
-                        onClick = { vm.selectTab(tab) },
-                        icon = { Text(emoji, fontSize = 20.sp) },
-                        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+            if (!hideChrome) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                ) {
+                    val tabs = listOf(
+                        Triple(MainTab.LEARN, AppIcons.Learn, "Learn"),
+                        Triple(MainTab.PRACTICE, AppIcons.Practice, "Practice"),
+                        Triple(MainTab.AI, AppIcons.AiSpark, "AI Mentor"),
+                        Triple(MainTab.PROGRESS, AppIcons.Analytics, "Progress"),
                     )
+                    tabs.forEach { (tab, icon, label) ->
+                        NavigationBarItem(
+                            selected = ui.tab == tab,
+                            onClick = { vm.selectTab(tab) },
+                            icon = {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = label,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            },
+                            label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                        )
+                    }
                 }
             }
         },
@@ -376,6 +488,9 @@ private fun PrepBoardRoot(
                         vm = vm,
                         onExportJson = onExportJson,
                         onImportJson = onImportJson,
+                        onGoogleSignIn = onGoogleSignIn,
+                        onLinkDriveNew = onLinkDriveNew,
+                        onLinkDriveExisting = onLinkDriveExisting,
                     )
                 }
             }
@@ -401,6 +516,114 @@ private fun PrepBoardRoot(
         }
     }
 
+    // Global API Key Settings Dialog (accessible from ANY screen — zero dead-ends!)
+    if (ui.showKeySettings) {
+        ApiKeySettingsDialog(ui = ui, vm = vm)
+    }
+
+    // Voice-to-AI-Refined GitHub Feedback Sheet
+    if (ui.feedback.open) {
+        val fb = ui.feedback
+        ModalBottomSheet(
+            onDismissRequest = { vm.toggleFeedbackSheet(false) },
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Voice Feedback -> GitHub", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "Speak your feedback in Hinglish or English. AI refines it into structured bullets and uploads it under the `feedback` label on GitHub.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TutorTheme.colors.muted,
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = fb.rawTranscript,
+                    onValueChange = { vm.updateFeedbackDraft(it) },
+                    label = { Text("Speak or type your raw feedback...") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            onRequestMic("voice_feedback") { spoken -> vm.updateFeedbackDraft(spoken) }
+                        },
+                    ) {
+                        Icon(AppIcons.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(if (ui.isListening && ui.listeningTarget == "voice_feedback") "Stop Mic" else "Speak Feedback")
+                    }
+                    Button(
+                        onClick = { vm.refineFeedbackWithAi() },
+                        enabled = !fb.refining && fb.rawTranscript.isNotBlank(),
+                    ) {
+                        Text(if (fb.refining) "Refining..." else "Refine with AI")
+                    }
+                }
+
+                fb.refined?.let { ref ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = TutorTheme.colors.surface2,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("${ref.category.uppercase()} · LABEL: feedback", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text(ref.title, style = MaterialTheme.typography.titleSmall)
+                            com.ankitatutor.android.ui.components.RichFormattedText(
+                                raw = ref.markdownBody,
+                                baseStyle = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (ui.keyConfig.githubToken.isNotBlank()) {
+                            Button(
+                                onClick = { vm.submitFeedbackToGithub() },
+                                enabled = !fb.uploading,
+                            ) {
+                                Text(if (fb.uploading) "Uploading..." else "Upload Directly to GitHub")
+                            }
+                        }
+                        Button(onClick = { onOpenExternalUrl(vm.buildGithubFeedbackUrl()) }) {
+                            Text("Submit on GitHub (Pre-filled)")
+                        }
+                    }
+                }
+
+                if (fb.uploadedUrl.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Uploaded to GitHub under `feedback`!", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(fb.uploadedUrl, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                    }
+                }
+                if (fb.error.isNotBlank()) {
+                    Text(fb.error, color = TutorTheme.colors.rose, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+
     // Theme Picker Modal Bottom Sheet
     if (ui.showThemeSheet) {
         ModalBottomSheet(
@@ -415,7 +638,7 @@ private fun PrepBoardRoot(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Choose PrepBoard Theme", style = MaterialTheme.typography.titleLarge)
+                Text("Appearance", style = MaterialTheme.typography.titleLarge)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -437,7 +660,7 @@ private fun PrepBoardRoot(
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -446,7 +669,7 @@ private fun PrepBoardRoot(
                                         .background(theme.swatchPrimary),
                                 )
                                 Column {
-                                    Text("${theme.emoji} ${theme.label}", style = MaterialTheme.typography.labelLarge)
+                                    Text(theme.label, style = MaterialTheme.typography.labelLarge)
                                     Text(theme.modeLabel, style = MaterialTheme.typography.labelSmall, color = TutorTheme.colors.muted)
                                 }
                             }
@@ -471,12 +694,18 @@ private fun PrepBoardRoot(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Voice Studio · Gemini 3.8 + Neural TTS", style = MaterialTheme.typography.titleLarge)
+                Text("Teacher Voice Studio", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    text = "Select your teacher voice. Uses Gemini 3.8 TTS disk cache when a Gemini key is added, with instant fallback to Google's on-device neural voice.",
+                    text = if (ui.keyConfig.geminiKey.isNotBlank()) {
+                        "Using Gemini 3.8 Neural Voice (cached offline on disk) with Google hi-IN / en-IN neural fallback."
+                    } else {
+                        "Using on-device Google Neural Voice (hi-IN for Hindi/Hinglish, en-IN for pure English). Add a free Gemini key for ultra-natural studio voice."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = TutorTheme.colors.muted,
                 )
+
+                Text("Voice Persona", style = MaterialTheme.typography.labelLarge)
                 val voices = listOf("Kore", "Aoede", "Puck", "Charon", "Fenrir", "Leda")
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -485,7 +714,7 @@ private fun PrepBoardRoot(
                     voices.forEach { v ->
                         val sel = ui.keyConfig.tutorVoice.equals(v, ignoreCase = true)
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = if (sel) MaterialTheme.colorScheme.primary else TutorTheme.colors.surface2,
                             modifier = Modifier.clickable {
                                 vm.updateVoiceSettings(v, ui.keyConfig.tutorStyle)
@@ -500,20 +729,45 @@ private fun PrepBoardRoot(
                         }
                     }
                 }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Auto-read AI replies aloud", style = MaterialTheme.typography.titleSmall)
+                    Text("Playback Speed", style = MaterialTheme.typography.titleSmall)
+                    OutlinedButton(onClick = { vm.cycleSpeechRate() }) {
+                        Text("${String.format("%.2f", ui.progress.speechRate).trimEnd('0').trimEnd('.')}x")
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Auto-read AI Mentor replies", style = MaterialTheme.typography.titleSmall)
                     Switch(
                         checked = ui.progress.ttsEnabled,
                         onCheckedChange = { vm.toggleAutoTts(it) },
                     )
                 }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { vm.auditionVoice() }) { Text("▶ Audition Voice") }
-                    OutlinedButton(onClick = { vm.stopSpeaking() }) { Text("⏹ Stop") }
+                    Button(onClick = { vm.auditionVoice() }) {
+                        Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text("Audition Voice")
+                    }
+                    OutlinedButton(onClick = { vm.stopSpeaking() }) { Text("Stop") }
+                    if (ui.keyConfig.geminiKey.isBlank()) {
+                        OutlinedButton(onClick = {
+                            vm.toggleVoiceSheet(false)
+                            vm.toggleKeySettings(true)
+                        }) {
+                            Text("Add Key")
+                        }
+                    }
                 }
             }
         }

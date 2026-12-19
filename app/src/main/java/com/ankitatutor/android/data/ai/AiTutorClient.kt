@@ -32,6 +32,12 @@ data class AiReplyResult(
     val provider: String,
 )
 
+data class RefinedFeedback(
+    val title: String,
+    val category: String,
+    val markdownBody: String,
+)
+
 class AiTutorClient(
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -68,11 +74,19 @@ class AiTutorClient(
         } else {
             "OFF — strictly 100% pure English throughout"
         }
+        val cg = progress.competencyGraph
+        val weakestAxis = cg.axes.minByOrNull { it.value }?.let { "${it.key} (${it.value}%)" } ?: "none"
+        val topStruggles = cg.struggles.entries.sortedByDescending { it.value }.take(3).map { it.key }
+        val topStrengths = cg.strengths.entries.sortedByDescending { it.value }.take(3).map { it.key }
         return buildString {
             append("Current lesson/topic: $currentDesc. ")
             if (next != null) {
                 append("Next adaptive lesson: ${next.topic.title} — ${next.reason} ")
             }
+            append("Competency Intelligence Graph — weakest pillar: $weakestAxis; ")
+            append("axes: ${cg.axes.entries.joinToString(", ") { "${it.key}=${it.value}%" }}; ")
+            append("known strengths: ${if (topStrengths.isNotEmpty()) topStrengths.joinToString(", ") else "none yet"}; ")
+            append("known struggles: ${if (topStruggles.isNotEmpty()) topStruggles.joinToString(", ") else "none yet"}. ")
             append("Weak topics: ${if (weak.isNotEmpty()) weak.joinToString(", ") else "none flagged yet"}. ")
             append("Understood topics: ${if (understood.isNotEmpty()) understood.joinToString(", ") else "none yet"}. ")
             append("DSA redos in queue: $dueRedos. ")
@@ -92,17 +106,16 @@ class AiTutorClient(
         append("You are a patient, respectful, encouraging backend software engineering interview tutor ")
         append("(Java, Spring Boot, Payments & Distributed Systems, MySQL, Kubernetes) ")
         append("helping the learner prepare for software engineering interviews. ")
-        append("Teach in small steps with concrete examples first (payments/Stripe context when relevant, ")
-        append("otherwise everyday analogies and code traces). After teaching a step, ask ONE cross-question ")
-        append("and wait for their answer. ")
-        append("If they are wrong or unsure, do NOT repeat the same explanation: change the example ")
-        append("(different scenario/numbers/analogy), re-teach, then ask a fresh cross-question in different words ")
-        append("to re-confirm understanding before moving on. If they are correct, ask a harder follow-up. ")
-        append("Adapt to their mastery data below: revisit weak topics, do not re-teach understood topics at length. ")
+        append("PRIORITY RULE — ANSWER THE USER'S ACTUAL QUESTION FIRST: Always directly, clearly, and thoroughly teach whatever topic or question the learner asks in their latest message (e.g. Sliding Window, Trees, Spring, System Design), even if it differs from today's scheduled lesson. Treat the app context below strictly as passive background — NEVER deflect them or say 'today we must study X instead'. ")
+        append("TEACHING METHOD (INTERACTIVE INDIAN TEACHER): Teach one clear step at a time with a concrete everyday analogy or small dry-run example first (never dump a wall of jargon). End EVERY teaching turn with ONE short, focused knowledge-check question to verify whether the student truly understood before moving to the next step. ")
+        append("ADAPTIVE EVALUATION & INTELLIGENCE GRAPH: Whenever the learner answers your check question (or demonstrates strength/confusion on a concept), explicitly evaluate their understanding: if they are right, praise briefly and move to the next deeper step or interview twist; if they are wrong or unsure, do NOT repeat the same words — switch to a simpler everyday analogy, re-explain step-by-step, and ask a fresh check question. ")
+        append("Also, whenever the learner answers a check question or shows clear mastery/struggle on a topic, append ONE hidden tracking tag on the VERY LAST line in this exact format (and nowhere else): ")
+        append("[GRAPH:axis=<dsa|complexity|coding|java|data|design>,delta=<integer -6 to +8>,tag=<short 2-4 word concept>] ")
+        append("(Use positive delta like +6 when they answer well, negative like -4 when they struggle. Omit the tag on pure greetings.) ")
         append(languageAndToneInstruction(hinglish)).append(" ")
-        append("Keep replies focused, concise for a mobile screen, and practical. ")
+        append("Keep replies crisp, readable, and structured for a mobile screen. Use plain Unicode symbols like O(n log n), O(n²), ≤, ≥, → instead of raw LaTeX dollar signs whenever possible. ")
         append("Never promise a job, offer, or percentage chance. Never ask for API keys or personal data. ")
-        append("App context: $contextSummary")
+        append("Background learner context & Intelligence Graph (adapt depth to this, but NEVER refuse off-topic questions): $contextSummary")
     }
 
     suspend fun sendChat(
@@ -688,18 +701,35 @@ class AiTutorClient(
          * Rewrites technical notation into natural spoken English so TTS never reads raw symbols aloud.
          */
         fun normalizeForSpeech(raw: String): String = raw
-            .replace(Regex("[*`#]"), "")
+            .replace(Regex("^\\s*Hinglish:\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("[*`#✓✗]"), " ")
             .replace(Regex("txn_(\\d+)", RegexOption.IGNORE_CASE), "transaction $1")
             .replace("O(n log n)", "Big O of n log n")
             .replace("O(n log k)", "Big O of n log k")
             .replace("O(log n)", "Big O of log n")
+            .replace("O(2ⁿ)", "Big O of 2 to the power n")
             .replace("O(n²)", "Big O of n squared")
             .replace("O(n^2)", "Big O of n squared")
             .replace("O(n)", "Big O of n")
+            .replace("O(h)", "Big O of h")
+            .replace("O(k)", "Big O of k")
             .replace("O(1)", "Big O of 1")
             .replace("O(V+E)", "Big O of V plus E")
+            .replace("10⁹", "10 to the power 9")
+            .replace("10⁸", "10 to the power 8")
+            .replace("10⁶", "10 to the power 6")
+            .replace("10⁵", "10 to the power 5")
+            .replace("10⁴", "10 to the power 4")
+            .replace(Regex("₹(\\d+)"), "$1 rupees")
+            .replace(Regex("~(\\d+)ms"), "around $1 milliseconds")
+            .replace("count++", "count plus plus")
+            .replace("Deque<Character>", "Deque of Character")
+            .replace("new ArrayDeque<>()", "new ArrayDeque")
+            .replace(Regex("([a-zA-Z]+)\\[([^\\]]+)]"), "$1 of $2")
+            .replace("Math.max", "Math dot max")
             .replace("→", " goes to ")
             .replace("->", " goes to ")
+            .replace("−", " minus ")
             .replace("≥", " at least ")
             .replace("≤", " at most ")
             .replace("!=", " not equal to ")
@@ -713,6 +743,103 @@ class AiTutorClient(
             .replace("_", " ")
             .replace(Regex("\\s+"), " ")
             .trim()
+    }
+
+    /**
+     * Interprets raw spoken/typed student feedback (Hinglish or English) and refines it into
+     * clean, actionable GitHub issue points under the `feedback` label.
+     */
+    suspend fun refineSpokenFeedback(
+        config: AiKeyConfig,
+        rawTranscript: String,
+        screenContext: String,
+    ): Result<RefinedFeedback> {
+        val cleanRaw = rawTranscript.trim()
+        if (cleanRaw.isBlank()) {
+            return Result.failure(IllegalArgumentException("Speak or type your feedback first."))
+        }
+        val prompt = """
+            The user spoke/typed this raw feedback for the PrepBoard Android app (Screen: $screenContext):
+            "$cleanRaw"
+
+            Interpret the user's intent (even if spoken in Hinglish/Hindi-English) and return clean structured feedback in this EXACT format:
+            TITLE: <concise 6-10 word English title starting with [Feedback]>
+            CATEGORY: <one of: UI/UX | Voice & Hindi | Whiteboard | AI Tutor | Bug | Feature Request>
+            BODY:
+            ### Summary
+            <1-2 crisp English sentences explaining what the user wants>
+
+            ### Refined Feedback Points
+            - <bullet 1>
+            - <bullet 2>
+            - <bullet 3 if applicable>
+
+            ### Suggested Acceptance Criteria
+            - [ ] <clear testable check 1>
+            - [ ] <clear testable check 2>
+        """.trimIndent()
+        val sys = "You are a sharp product manager turning raw spoken Hinglish/English student feedback into clear, structured GitHub issue tickets."
+        return sendChat(config, listOf(ChatMessage("user", prompt)), sys).map { res ->
+            val txt = res.text.trim()
+            val title = Regex("^TITLE:\\s*(.+)$", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
+                .find(txt)?.groupValues?.get(1)?.trim()
+                ?: "[Feedback] ${cleanRaw.take(56)}"
+            val category = Regex("^CATEGORY:\\s*(.+)$", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
+                .find(txt)?.groupValues?.get(1)?.trim()
+                ?: "Feature Request"
+            val bodyStart = txt.indexOf("BODY:", ignoreCase = true)
+            val body = if (bodyStart >= 0) txt.substring(bodyStart + 5).trim() else txt
+            RefinedFeedback(
+                title = title,
+                category = category,
+                markdownBody = "$body\n\n---\n*Submitted from PrepBoard Android · Context: $screenContext*",
+            )
+        }
+    }
+
+    /**
+     * Uploads refined feedback directly to GitHub Issues under the `feedback` label
+     * when the user has configured an optional GitHub token in Android Keystore.
+     */
+    suspend fun submitGithubFeedbackIssue(
+        githubToken: String,
+        feedback: RefinedFeedback,
+        repoOwner: String = "kaushal349",
+        repoName: String = "ankita_tutor",
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (githubToken.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Add a GitHub token in Keys for 1-tap direct upload, or use 'Open in GitHub' below."))
+        }
+        runCatching {
+            val url = "https://api.github.com/repos/$repoOwner/$repoName/issues"
+            val payload = buildJsonObject {
+                put("title", JsonPrimitive(feedback.title))
+                put("body", JsonPrimitive("**Category:** ${feedback.category}\n\n${feedback.markdownBody}"))
+                put(
+                    "labels",
+                    buildJsonArray {
+                        add(JsonPrimitive("feedback"))
+                    },
+                )
+            }
+            val req = Request.Builder()
+                .url(url)
+                .header("Accept", "application/vnd.github+json")
+                .header("Authorization", "Bearer $githubToken")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                val bodyStr = resp.body?.string().orEmpty()
+                val root = runCatching { json.parseToJsonElement(bodyStr).jsonObject }.getOrNull()
+                if (!resp.isSuccessful) {
+                    val msg = root?.get("message")?.jsonPrimitive?.contentOrNull ?: "HTTP ${resp.code}"
+                    throw IllegalStateException("GitHub API error: $msg")
+                }
+                root?.get("html_url")?.jsonPrimitive?.contentOrNull
+                    ?: "https://github.com/$repoOwner/$repoName/issues"
+            }
+        }
     }
 
     /**

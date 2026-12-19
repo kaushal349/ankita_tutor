@@ -16,17 +16,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -49,6 +53,8 @@ import androidx.compose.ui.unit.sp
 import com.ankitatutor.android.domain.AdaptiveEngine
 import com.ankitatutor.android.domain.InterviewTimerPresets
 import com.ankitatutor.android.ui.components.AnnotatedPaperPhoto
+import com.ankitatutor.android.ui.components.AppIcons
+import com.ankitatutor.android.ui.components.RichFormattedText
 import com.ankitatutor.android.ui.theme.TutorTheme
 import com.ankitatutor.android.ui.viewmodel.PracticeSubTab
 import com.ankitatutor.android.ui.viewmodel.PrepBoardUiState
@@ -64,7 +70,7 @@ fun PracticeScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
-        // Sub-tab switcher
+        // Sleek Pill Sub-Tab Switcher (zero emojis!)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -73,27 +79,38 @@ fun PracticeScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val subs = listOf(
-                PracticeSubTab.SCAN to "📷 Paper Scan",
-                PracticeSubTab.VOICE to "🎙 Voice & Timers",
-                PracticeSubTab.FLASH to "🃏 Flashcards",
-                PracticeSubTab.QUIZ to "⚡ Quiz",
-                PracticeSubTab.BANK to "📚 Q-Bank",
-                PracticeSubTab.PLAYBOOKS to "🗺 Playbooks",
+                Triple(PracticeSubTab.SCAN, AppIcons.Camera, "Paper Scan"),
+                Triple(PracticeSubTab.VOICE, AppIcons.Timer, "Timers & Mic"),
+                Triple(PracticeSubTab.FLASH, AppIcons.Layers, "Flashcards"),
+                Triple(PracticeSubTab.QUIZ, AppIcons.Bolt, "Quiz"),
+                Triple(PracticeSubTab.BANK, AppIcons.BookOpen, "Q-Bank"),
+                Triple(PracticeSubTab.PLAYBOOKS, AppIcons.Code, "Playbooks"),
             )
-            subs.forEach { (sub, label) ->
+            subs.forEach { (sub, icon, label) ->
                 val sel = ui.practiceSub == sub
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, if (sel) MaterialTheme.colorScheme.primary else TutorTheme.colors.hairline),
                     modifier = Modifier.clickable { vm.selectPracticeSub(sub) },
                 ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (sel) MaterialTheme.colorScheme.onPrimary else TutorTheme.colors.muted,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
         }
@@ -122,6 +139,7 @@ private fun PaperScanTab(
     val stmt = ui.curriculum.dsaStatements[scan.question]
     val guide = remember(scan.question, ui.curriculum) { AdaptiveEngine.guideFor(ui.curriculum, scan.question) }
     var pickerOpen by remember { mutableStateOf(false) }
+    var showTargetHint by remember(scan.question) { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -161,7 +179,6 @@ private fun PaperScanTab(
                         }
                     }
 
-                    // Full Problem Statement, Example & Constraints
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = TutorTheme.colors.surface2,
@@ -170,7 +187,7 @@ private fun PaperScanTab(
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 text = stmt?.statement
-                                    ?: "Solve \"${scan.question}\" in Java using ${guide.pattern}. Write your solution clearly on paper along with Time & Space Complexity.",
+                                    ?: "Solve \"${scan.question}\" in Java. Write your solution clearly on paper along with Time & Space Complexity.",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             if (stmt != null && stmt.example.isNotBlank()) {
@@ -186,18 +203,24 @@ private fun PaperScanTab(
                                     color = TutorTheme.colors.muted,
                                 )
                             }
-                            Text(
-                                text = "Target: ${guide.pattern} · ${guide.complexity}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            if (showTargetHint) {
+                                Text(
+                                    text = "Pattern: ${guide.pattern} · Target: ${guide.complexity}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            } else {
+                                TextButton(onClick = { showTargetHint = true }, contentPadding = PaddingValues(0.dp)) {
+                                    Text("Reveal Pattern Hint", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Step 2: Capture Notebook Photo (Real Android Camera & Gallery only)
+        // Step 2: Capture Notebook Photo
         item {
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -206,9 +229,9 @@ private fun PaperScanTab(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("2. SNAP YOUR HANDWRITTEN JAVA SOLUTION", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text("2. SCAN HANDWRITTEN JAVA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     Text(
-                        text = "Write your Java code + Time & Space complexity on pen & paper, then snap a clear photo for Red-Pen Line-by-Line Review.",
+                        text = "Write your Java code plus Time & Space complexity on paper, then snap a clear photo for line-by-line Red-Pen Review.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TutorTheme.colors.muted,
                     )
@@ -216,8 +239,16 @@ private fun PaperScanTab(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Button(onClick = onLaunchCamera) { Text("📷 Take Photo") }
-                        OutlinedButton(onClick = onLaunchGallery) { Text("🖼 Upload Gallery") }
+                        Button(onClick = onLaunchCamera) {
+                            Icon(AppIcons.Camera, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Take Photo")
+                        }
+                        OutlinedButton(onClick = onLaunchGallery) {
+                            Icon(AppIcons.Gallery, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Gallery")
+                        }
                     }
 
                     scan.bitmap?.let { bmp ->
@@ -231,11 +262,11 @@ private fun PaperScanTab(
                                 onClick = { vm.gradePaperPhoto() },
                                 enabled = !scan.busy,
                             ) {
-                                Text(if (scan.busy) "Grading with Gemini Vision..." else "✨ Grade Paper Code")
+                                Text(if (scan.busy) "Grading..." else "Grade Paper Code")
                             }
                             if (scan.result != null) {
                                 OutlinedButton(onClick = { vm.togglePaperMarks() }) {
-                                    Text(if (scan.showPenMarks) "Hide Pen Marks" else "Show Pen Marks")
+                                    Text(if (scan.showPenMarks) "Hide Marks" else "Show Marks")
                                 }
                             }
                         }
@@ -246,8 +277,8 @@ private fun PaperScanTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            CircularProgressIndicator()
-                            Text("Scanning handwritten Java & checking Time/Space Big-O...", style = MaterialTheme.typography.bodyMedium)
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp))
+                            Text("Inspecting handwritten Java & Big-O...", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
 
@@ -257,20 +288,27 @@ private fun PaperScanTab(
                             color = TutorTheme.colors.roseContainer,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                text = scan.error,
-                                color = TutorTheme.colors.rose,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(12.dp),
-                            )
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(scan.error, color = TutorTheme.colors.rose, style = MaterialTheme.typography.bodyMedium)
+                                if (ui.keyConfig.geminiKey.isBlank()) {
+                                    Button(onClick = { vm.toggleKeySettings(true) }) {
+                                        Icon(AppIcons.Key, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Set Up Free Gemini Key")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Step 3: Graded Result + Missing Time/Space Complexity Voice Check + Follow-Up
+        // Step 3: Graded Result + Spoiler-Free Missing Complexity Check
         scan.result?.let { rev ->
+            val missingAnyComplexity = !rev.timeComplexityWritten || !rev.spaceComplexityWritten
+            val hideComplexitySpoiler = missingAnyComplexity && !scan.complexityVerified
+
             item {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -284,7 +322,7 @@ private fun PaperScanTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("RED-PEN TEACHER FEEDBACK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text("TEACHER REVIEW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -298,23 +336,35 @@ private fun PaperScanTab(
                             }
                         }
 
-                        Text(rev.spokenFeedback, style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text = "Code Complexity -> Time: ${rev.timeComplexity} · Space: ${rev.spaceComplexity}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        RichFormattedText(raw = rev.spokenFeedback)
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { vm.speak(rev.spokenFeedback) }) { Text("🔊 Replay Voice") }
-                            OutlinedButton(onClick = { vm.stopSpeaking() }) { Text("⏹ Stop") }
+                        if (hideComplexitySpoiler) {
+                            Text(
+                                text = "Big-O Complexity: hidden until you answer the voice check below",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TutorTheme.colors.goldInk,
+                            )
+                        } else {
+                            Text(
+                                text = "Time: ${rev.timeComplexity} · Space: ${rev.spaceComplexity}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
 
-                        // Line-level annotations breakdown
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { vm.speak(rev.spokenFeedback) }) {
+                                Icon(AppIcons.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Replay")
+                            }
+                            OutlinedButton(onClick = { vm.stopSpeaking() }) { Text("Stop") }
+                        }
+
                         if (rev.annotations.isNotEmpty()) {
                             HorizontalDivider()
-                            Text("Line-by-Line Corrections", style = MaterialTheme.typography.titleSmall)
-                            rev.annotations.forEach { ann ->
+                            Text("Line-by-Line Notes", style = MaterialTheme.typography.titleSmall)
+                            rev.annotations.forEachIndexed { idx, ann ->
                                 val color = when (ann.type.lowercase()) {
                                     "correct" -> MaterialTheme.colorScheme.primary
                                     "bug" -> TutorTheme.colors.rose
@@ -326,7 +376,7 @@ private fun PaperScanTab(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
-                                        Text("${ann.type.uppercase()}: ${ann.label}", style = MaterialTheme.typography.labelLarge, color = color)
+                                        Text("#${idx + 1} ${ann.type.uppercase()}: ${ann.label}", style = MaterialTheme.typography.labelLarge, color = color)
                                         if (ann.fix.isNotBlank()) {
                                             Text(
                                                 text = "Fix: ${ann.fix}",
@@ -338,8 +388,7 @@ private fun PaperScanTab(
                             }
                         }
 
-                        // Missing Time or Space Complexity Voice Follow-Up!
-                        if (!rev.timeComplexityWritten || !rev.spaceComplexityWritten) {
+                        if (missingAnyComplexity) {
                             HorizontalDivider()
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
@@ -349,9 +398,9 @@ private fun PaperScanTab(
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     val missingLabel = when {
-                                        !rev.timeComplexityWritten && !rev.spaceComplexityWritten -> "TIME & SPACE COMPLEXITY MISSING ON PAPER"
-                                        !rev.timeComplexityWritten -> "TIME COMPLEXITY MISSING ON PAPER"
-                                        else -> "SPACE COMPLEXITY MISSING ON PAPER"
+                                        !rev.timeComplexityWritten && !rev.spaceComplexityWritten -> "TIME & SPACE COMPLEXITY MISSING"
+                                        !rev.timeComplexityWritten -> "TIME COMPLEXITY MISSING"
+                                        else -> "SPACE COMPLEXITY MISSING"
                                     }
                                     Text(missingLabel, style = MaterialTheme.typography.labelSmall, color = TutorTheme.colors.goldInk)
                                     Text(rev.complexityPrompt, style = MaterialTheme.typography.bodyMedium, color = TutorTheme.colors.goldInk)
@@ -372,7 +421,9 @@ private fun PaperScanTab(
                                                 }
                                             },
                                         ) {
-                                            Text(if (ui.isListening && ui.listeningTarget == "paper_complexity") "⏹ Listening..." else "🎙 Speak Big-O")
+                                            Icon(AppIcons.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(if (ui.isListening && ui.listeningTarget == "paper_complexity") "Stop Mic" else "Speak Big-O")
                                         }
                                         Button(
                                             onClick = { vm.submitSpokenComplexity() },
@@ -380,7 +431,7 @@ private fun PaperScanTab(
                                         ) {
                                             Text(
                                                 when {
-                                                    scan.complexityVerified -> "✓ Verified"
+                                                    scan.complexityVerified -> "Verified"
                                                     scan.complexityBusy -> "Checking..."
                                                     else -> "Check Complexity"
                                                 },
@@ -389,7 +440,7 @@ private fun PaperScanTab(
                                     }
                                     if (scan.complexityFeedback.isNotBlank()) {
                                         Text(
-                                            text = (if (scan.complexityVerified) "✓ " else "Note: ") + scan.complexityFeedback,
+                                            text = scan.complexityFeedback,
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = TutorTheme.colors.goldInk,
@@ -399,38 +450,41 @@ private fun PaperScanTab(
                             }
                         }
 
-                        // Save SRS Verdict
                         HorizontalDivider()
-                        Text("Log Result to SRS Queue", style = MaterialTheme.typography.labelMedium)
+                        Text("Save Result (Recommended: ${rev.verdict.uppercase()})", style = MaterialTheme.typography.labelMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { vm.markDsaQuestion(scan.question, "alone") }) { Text("✓ Solved Alone") }
-                            OutlinedButton(onClick = { vm.markDsaQuestion(scan.question, "hint") }) { Text("Needed Hint") }
-                            OutlinedButton(onClick = { vm.markDsaQuestion(scan.question, "failed") }) { Text("Redo (+3d)") }
+                            if (rev.verdict == "alone") {
+                                Button(onClick = { vm.markDsaQuestion(scan.question, "alone") }) { Text("Solved Alone") }
+                                OutlinedButton(onClick = { vm.markDsaQuestion(scan.question, "hint") }) { Text("Needed Hint") }
+                                OutlinedButton(onClick = { vm.markDsaQuestion(scan.question, "failed") }) { Text("Retry (+3d)") }
+                            } else {
+                                OutlinedButton(onClick = { vm.markDsaQuestion(scan.question, "alone") }) { Text("Solved Alone") }
+                                Button(onClick = { vm.markDsaQuestion(scan.question, rev.verdict) }) {
+                                    Text(if (rev.verdict == "hint") "Save: Needed Hint" else "Queue Redo (+3d)")
+                                }
+                            }
                         }
 
-                        // Follow-up voice/text doubt on this scan
                         OutlinedTextField(
                             value = scan.followupDraft,
                             onValueChange = { vm.updatePaperFollowupDraft(it) },
-                            label = { Text("Ask teacher a follow-up on this review...") },
+                            label = { Text("Ask a follow-up about your code...") },
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
                                 onClick = {
-                                    onRequestMic("paper_followup") { spoken ->
-                                        vm.updatePaperFollowupDraft(spoken)
-                                    }
+                                    onRequestMic("paper_followup") { spoken -> vm.updatePaperFollowupDraft(spoken) }
                                 },
                             ) {
-                                Text(if (ui.isListening && ui.listeningTarget == "paper_followup") "⏹ Listening..." else "🎙 Speak")
+                                Icon(AppIcons.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(if (ui.isListening && ui.listeningTarget == "paper_followup") "Stop" else "Speak")
                             }
                             Button(
                                 onClick = { vm.askPaperFollowup() },
                                 enabled = !scan.followupBusy && scan.followupDraft.isNotBlank(),
-                            ) {
-                                Text(if (scan.followupBusy) "Replying..." else "Ask Teacher")
-                            }
+                            ) { Text(if (scan.followupBusy) "Replying..." else "Ask Teacher") }
                         }
                         if (scan.followupReply.isNotBlank()) {
                             Surface(
@@ -438,7 +492,13 @@ private fun PaperScanTab(
                                 color = TutorTheme.colors.surface2,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(scan.followupReply, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    RichFormattedText(raw = scan.followupReply, baseStyle = MaterialTheme.typography.bodyMedium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = { vm.speak(scan.followupReply) }) { Text("Replay") }
+                                        TextButton(onClick = { vm.stopSpeaking() }) { Text("Stop") }
+                                    }
+                                }
                             }
                         }
                     }
@@ -448,7 +508,6 @@ private fun PaperScanTab(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VoiceTimersTab(
     ui: PrepBoardUiState,
@@ -461,12 +520,15 @@ private fun VoiceTimersTab(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Single-row compact horizontal preset strip so Timer + Cue + Live Mic all fit on ONE screen!
         item {
-            FlowRow(
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 InterviewTimerPresets.all.forEach { p ->
                     val sel = p.id == preset.id
@@ -495,14 +557,13 @@ private fun VoiceTimersTab(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(preset.title, style = MaterialTheme.typography.titleLarge)
                     Text(
                         text = InterviewTimerPresets.formatMmSs(phaseInfo.totalRemainingSeconds),
-                        style = MaterialTheme.typography.displaySmall.copy(fontSize = 44.sp, fontFamily = FontFamily.Monospace),
+                        style = MaterialTheme.typography.displaySmall.copy(fontSize = 40.sp, fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.primary,
                     )
                     LinearProgressIndicator(
@@ -514,24 +575,26 @@ private fun VoiceTimersTab(
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(modifier = Modifier.padding(10.dp)) {
                             Text(
-                                text = "NOW: ${phaseInfo.phase.name} (${InterviewTimerPresets.formatMmSs(phaseInfo.phaseRemainingSeconds)} left)",
+                                text = "${phaseInfo.phase.name} · ${InterviewTimerPresets.formatMmSs(phaseInfo.phaseRemainingSeconds)} left",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                             Text(
                                 text = phaseInfo.phase.cue,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(onClick = { vm.toggleTimer() }) {
-                            Text(if (ui.timerRunning) "⏸ Pause" else "▶ Start Timer")
+                            Icon(if (ui.timerRunning) AppIcons.Pause else AppIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (ui.timerRunning) "Pause" else "Start")
                         }
-                        OutlinedButton(onClick = { vm.resetTimer() }) { Text("↺ Reset") }
+                        OutlinedButton(onClick = { vm.resetTimer() }) { Text("Reset") }
                     }
                 }
             }
@@ -544,13 +607,13 @@ private fun VoiceTimersTab(
                 border = BorderStroke(1.dp, TutorTheme.colors.hairline),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("SPEAK ALOUD PRACTICE (ON-DEVICE MIC)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("LIVE SPOKEN TRANSCRIPT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     OutlinedTextField(
                         value = ui.voiceTranscript,
                         onValueChange = { vm.updateVoiceTranscript(it) },
-                        label = { Text("Your live spoken transcript appears here...") },
-                        minLines = 4,
+                        label = { Text("Speak aloud to practice delivery...") },
+                        minLines = 3,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -559,7 +622,9 @@ private fun VoiceTimersTab(
                                 onRequestMic("voice_timer") { spoken -> vm.updateVoiceTranscript(spoken) }
                             },
                         ) {
-                            Text(if (ui.isListening && ui.listeningTarget == "voice_timer") "⏹ Stop Mic" else "🎙 Start Speaking")
+                            Icon(AppIcons.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (ui.isListening && ui.listeningTarget == "voice_timer") "Stop Mic" else "Start Mic")
                         }
                         OutlinedButton(onClick = { vm.updateVoiceTranscript("") }) { Text("Clear") }
                     }
@@ -574,11 +639,19 @@ private fun FlashcardsTab(
     ui: PrepBoardUiState,
     vm: PrepBoardViewModel,
 ) {
+    val today = remember { AdaptiveEngine.todayIso() }
+    val dueCount = remember(ui.curriculum.flashcards, ui.progress.flashcardSrs) {
+        ui.curriculum.flashcards.count { fc ->
+            val srs = ui.progress.flashcardSrs[fc.id.toString()]
+            srs == null || srs.nextDueDate.isBlank() || srs.nextDueDate <= today
+        }
+    }
     val cats = remember(ui.curriculum.flashcards) {
         listOf("All", "Due") + ui.curriculum.flashcards.map { it.category }.distinct()
     }
     val curId = ui.flashOrder.getOrNull(ui.flashIndex)
     val card = ui.curriculum.flashcards.firstOrNull { it.id == curId }
+    var confirmReset by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -587,27 +660,35 @@ private fun FlashcardsTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            cats.forEach { cat ->
-                val sel = ui.flashCategory == cat
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, if (sel) MaterialTheme.colorScheme.primary else TutorTheme.colors.hairline),
-                    modifier = Modifier.clickable { vm.selectFlashCategory(cat) },
-                ) {
-                    Text(
-                        text = cat,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                cats.forEach { cat ->
+                    val sel = ui.flashCategory == cat
+                    val label = if (cat == "Due") "Due ($dueCount)" else cat
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, if (sel) MaterialTheme.colorScheme.primary else TutorTheme.colors.hairline),
+                        modifier = Modifier.clickable { vm.selectFlashCategory(cat) },
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                    }
                 }
             }
+            TextButton(onClick = { confirmReset = true }) { Text("Reset") }
         }
 
         if (card == null) {
@@ -618,7 +699,7 @@ private fun FlashcardsTab(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("All caught up in \"${ui.flashCategory}\"!", style = MaterialTheme.typography.titleLarge)
+                    Text("All caught up in \"${ui.flashCategory}\"", style = MaterialTheme.typography.titleLarge)
                     Spacer(Modifier.height(8.dp))
                     Button(onClick = { vm.selectFlashCategory("All") }) { Text("Review All Cards") }
                 }
@@ -645,7 +726,7 @@ private fun FlashcardsTab(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        text = if (ui.flashFlipped) "ANSWER" else "QUESTION (TAP TO FLIP)",
+                        text = if (ui.flashFlipped) "ANSWER" else "QUESTION — TAP CARD TO REVEAL",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -656,27 +737,48 @@ private fun FlashcardsTab(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(onClick = { vm.rateFlashcard(false) }, modifier = Modifier.weight(1f)) {
-                    Text("Still Learning (+1d)")
+            if (!ui.flashFlipped) {
+                Button(onClick = { vm.flipFlashcard() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Reveal Answer")
                 }
-                Button(onClick = { vm.rateFlashcard(true) }, modifier = Modifier.weight(1f)) {
-                    Text("✓ Knew It")
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(onClick = { vm.rateFlashcard(false) }, modifier = Modifier.weight(1f)) {
+                        Text("Learning (+1d)")
+                    }
+                    Button(onClick = { vm.rateFlashcard(true) }, modifier = Modifier.weight(1f)) {
+                        Text("Knew It")
+                    }
                 }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                TextButton(onClick = { vm.stepFlashcard(-1) }) { Text("◀ Prev") }
-                TextButton(onClick = { vm.speak(if (ui.flashFlipped) card.answer else card.question) }) { Text("🔊 Read") }
-                TextButton(onClick = { vm.shuffleFlashcards() }) { Text("🔀 Shuffle") }
-                TextButton(onClick = { vm.stepFlashcard(1) }) { Text("Next ▶") }
+                TextButton(onClick = { vm.stepFlashcard(-1) }) { Text("Prev") }
+                TextButton(onClick = { vm.speak(if (ui.flashFlipped) card.answer else card.question) }) { Text("Listen") }
+                TextButton(onClick = { vm.shuffleFlashcards() }) { Text("Shuffle") }
+                TextButton(onClick = { vm.stepFlashcard(1) }) { Text("Next") }
             }
         }
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset Flashcards?") },
+            text = { Text("Resets all spaced-repetition boxes back to due today.") },
+            confirmButton = {
+                Button(onClick = {
+                    vm.resetFlashcardsProgress()
+                    confirmReset = false
+                }) { Text("Reset") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -686,6 +788,7 @@ private fun QuizTab(
     vm: PrepBoardViewModel,
 ) {
     val qz = ui.quiz
+    var confirmReset by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -702,7 +805,10 @@ private fun QuizTab(
                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Rapid-Fire Interview Quiz", style = MaterialTheme.typography.headlineSmall)
                         Text("10 randomized Java, Spring, MySQL, DSA, and System Design questions. Best score: ${ui.progress.quizBest}/10.", style = MaterialTheme.typography.bodyLarge)
-                        Button(onClick = { vm.startQuiz() }) { Text("⚡ Start 10-Question Quiz") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(onClick = { vm.startQuiz() }) { Text("Start 10-Q Quiz") }
+                            OutlinedButton(onClick = { confirmReset = true }) { Text("Reset Score") }
+                        }
                     }
                 }
             }
@@ -715,7 +821,7 @@ private fun QuizTab(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Quiz Complete!", style = MaterialTheme.typography.headlineSmall)
+                        Text("Quiz Complete", style = MaterialTheme.typography.headlineSmall)
                         Text("Score: ${qz.score} / ${qz.order.size}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                         Text("Best: ${ui.progress.quizBest} / ${qz.order.size}", style = MaterialTheme.typography.bodyMedium)
                         Button(onClick = { vm.startQuiz() }) { Text("Play Again") }
@@ -766,12 +872,27 @@ private fun QuizTab(
                         }
                         Spacer(Modifier.height(10.dp))
                         Button(onClick = { vm.nextQuizQuestion() }, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (qz.at == qz.order.lastIndex) "See Results" else "Next Question →")
+                            Text(if (qz.at == qz.order.lastIndex) "See Results" else "Next Question")
                         }
                     }
                 }
             }
         }
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset Quiz & Q-Bank?") },
+            text = { Text("Clears your best quiz score and checked Question Bank items.") },
+            confirmButton = {
+                Button(onClick = {
+                    vm.resetQuizAndBankProgress()
+                    confirmReset = false
+                }) { Text("Reset") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -781,19 +902,28 @@ private fun QuestionBankTab(
     vm: PrepBoardViewModel,
 ) {
     val q = ui.bankQuery.trim().lowercase()
+    var confirmReset by remember { mutableStateOf(false) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            OutlinedTextField(
-                value = ui.bankQuery,
-                onValueChange = { vm.updateBankQuery(it) },
-                label = { Text("Filter interview questions...") },
-                singleLine = true,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = ui.bankQuery,
+                    onValueChange = { vm.updateBankQuery(it) },
+                    label = { Text("Filter interview questions...") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { confirmReset = true }) { Text("Reset") }
+            }
         }
         items(ui.curriculum.questionBank, key = { it.id }) { cat ->
             val matched = if (q.isBlank()) cat.questions else cat.questions.filter {
@@ -825,6 +955,21 @@ private fun QuestionBankTab(
             }
         }
     }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset Question Bank?") },
+            text = { Text("Unchecks all Question Bank items and resets best quiz score.") },
+            confirmButton = {
+                Button(onClick = {
+                    vm.resetQuizAndBankProgress()
+                    confirmReset = false
+                }) { Text("Reset") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable
@@ -834,7 +979,6 @@ private fun PlaybooksTab(ui: PrepBoardUiState) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Big-O Cheat Sheet
         if (ui.curriculum.bigOCheatSheet.isNotEmpty()) {
             item {
                 Surface(
@@ -858,7 +1002,6 @@ private fun PlaybooksTab(ui: PrepBoardUiState) {
             }
         }
 
-        // System Design 6-Step Framework
         item {
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -876,10 +1019,7 @@ private fun PlaybooksTab(ui: PrepBoardUiState) {
             }
         }
 
-        // DSA Patterns Reference
-        item {
-            Text("DSA Pattern Signals", style = MaterialTheme.typography.titleLarge)
-        }
+        item { Text("DSA Pattern Signals", style = MaterialTheme.typography.titleLarge) }
         items(ui.curriculum.patterns) { pat ->
             Surface(
                 shape = RoundedCornerShape(16.dp),

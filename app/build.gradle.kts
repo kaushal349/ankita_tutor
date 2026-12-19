@@ -13,8 +13,8 @@ android {
         applicationId = "com.ankitatutor.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0-native"
+        versionCode = 3
+        versionName = "3.0.0-studio"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

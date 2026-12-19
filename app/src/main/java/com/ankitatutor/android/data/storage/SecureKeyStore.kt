@@ -54,6 +54,7 @@ class SecureKeyStore(private val context: Context) : KeyConfigStore {
     override fun load(): AiKeyConfig = AiKeyConfig(
         geminiKey = prefs.getString(KEY_GEMINI, "") ?: "",
         groqKey = prefs.getString(KEY_GROQ, "") ?: "",
+        githubToken = prefs.getString(KEY_GITHUB, "") ?: "",
         geminiModel = prefs.getString(KEY_GEMINI_MODEL, AiKeyConfig.DEFAULT_GEMINI_MODEL)
             ?.ifBlank { AiKeyConfig.DEFAULT_GEMINI_MODEL }
             ?: AiKeyConfig.DEFAULT_GEMINI_MODEL,
@@ -75,6 +76,7 @@ class SecureKeyStore(private val context: Context) : KeyConfigStore {
         prefs.edit()
             .putString(KEY_GEMINI, config.geminiKey.trim())
             .putString(KEY_GROQ, config.groqKey.trim())
+            .putString(KEY_GITHUB, config.githubToken.trim())
             .putString(KEY_GEMINI_MODEL, config.geminiModel.trim().ifBlank { AiKeyConfig.DEFAULT_GEMINI_MODEL })
             .putString(KEY_GROQ_MODEL, config.groqModel.trim().ifBlank { AiKeyConfig.DEFAULT_GROQ_MODEL })
             .putString(KEY_GEMINI_TTS_MODEL, config.geminiTtsModel.trim().ifBlank { AiKeyConfig.DEFAULT_GEMINI_TTS_MODEL })
@@ -87,6 +89,7 @@ class SecureKeyStore(private val context: Context) : KeyConfigStore {
         prefs.edit()
             .remove(KEY_GEMINI)
             .remove(KEY_GROQ)
+            .remove(KEY_GITHUB)
             .apply()
     }
 
@@ -94,6 +97,7 @@ class SecureKeyStore(private val context: Context) : KeyConfigStore {
         private const val PREFS_NAME = "ankita_tutor_secure_keys"
         private const val KEY_GEMINI = "gemini_api_key"
         private const val KEY_GROQ = "groq_api_key"
+        private const val KEY_GITHUB = "github_feedback_token"
         private const val KEY_GEMINI_MODEL = "gemini_model"
         private const val KEY_GROQ_MODEL = "groq_model"
         private const val KEY_GEMINI_TTS_MODEL = "gemini_tts_model"

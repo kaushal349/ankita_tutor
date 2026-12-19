@@ -527,7 +527,7 @@
           ],
           "backend": "Idempotency: keys, storage, expiry, same-key-different-body",
           "output": "Draw the retry-with-key flow",
-          "concept": "Your Stripe experience is your strongest differentiator — this week turns it into answers. An idempotency key makes a retried POST safe: store key + request hash + response; replay the stored response on retry; reject same key with a different body.",
+          "concept": "Payments architecture experience is your strongest differentiator — this week turns it into answers. An idempotency key makes a retried POST safe: store key + request hash + response; replay the stored response on retry; reject same key with a different body.",
           "linkKey": "stripeIdem"
         },
         {
@@ -656,7 +656,7 @@
           ],
           "backend": "CI/CD with Azure DevOps: build, test, deploy, rollback, feature flags",
           "output": "Your pipeline, drawn + spoken",
-          "concept": "Draw your real Lloyds pipeline: trigger, build, tests, artifact, deploy stages, approvals, rollback path. Feature flags decouple deploy from release. Interviewers love a pipeline you actually ran.",
+          "concept": "Draw a real production backend pipeline: trigger, build, tests, artifact, deploy stages, approvals, rollback path. Feature flags decouple deploy from release. Interviewers love a pipeline you actually ran.",
           "linkKey": "k8sdocs"
         },
         {
@@ -2465,7 +2465,7 @@
       "step1": {
         "title": "Reading Constraints & Counting Dominant Work",
         "body": "Big-O measures how operations and memory grow as input size n scales — drop constants and smaller terms. Always check constraints first: n <= 10⁵ means O(n²) will TLE so aim for O(n) or O(n log n). For Space Complexity, count BOTH auxiliary data structures (maps, arrays) AND the hidden recursion call stack O(depth).",
-        "hinglish": "Hinglish: Constraints dekhte hi pattern guess ho jaata hai — n=10⁵ pe O(n²) fail hoga, O(n log n) ya O(n) chahiye; aur Space mein recursion stack kabhi mat bhoolna!"
+        "hinglish": "चलिए Reading Constraints & Counting Dominant Work को आसान तरीके से समझते हैं। Constraints dekhte hi pattern guess ho jaata hai — n=10⁵ pe O(n²) fail hoga, O(n log n) ya O(n) chahiye; aur Space mein recursion stack kabhi mat bhoolna! — detail में देखें: Big-O measures how operations and memory grow as input size n scales — drop constants and smaller terms. Always check constraints first: n <= 10⁵ means O(n²) will TLE so aim for O(n) or O(n log n). For Space Complexity, count BOTH auxiliary data structures (maps, arrays) AND the hidden recursion call stack O(depth)."
       },
       "animation": {
         "title": "Animated: Growth Rate Ladder & Interview Constraint Map",
@@ -2488,7 +2488,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "0:Map,1:BinSearch",
-            "note": "Instant even at huge scale"
+            "note": "Instant even at huge scale",
+            "captionHi": "देखिए, शुरू से समझते हैं — O(1) HashMap lookup & O(log n) Binary Search stay blazing fast even at n = 10⁹.",
+            "noteHi": "याद रखिए: Instant even at huge scale"
           },
           {
             "caption": "O(n) Sliding Window/Hashing and O(n log n) Sorting/Heaps handle n = 10⁵ easily (~10⁶ ops).",
@@ -2510,7 +2512,9 @@
             ],
             "dimmed": [],
             "pointers": "2:10⁵ OK,3:10⁵ OK",
-            "note": "Sweet spot for most Mediums"
+            "note": "Sweet spot for most Mediums",
+            "captionHi": "अब अगले step में क्या होता है? O(n) Sliding Window/Hashing and O(n log n) Sorting/Heaps handle n = 10⁵ easily (~10⁶ ops).",
+            "noteHi": "याद रखिए: Sweet spot for most Mediums"
           },
           {
             "caption": "O(n²) nested loops work at n <= 3,000 (like 3Sum), but TLE at n = 10⁵ (10¹⁰ ops!).",
@@ -2533,7 +2537,9 @@
             ],
             "dimmed": [],
             "pointers": "4:n<=3000",
-            "note": "Avoid O(n²) when n=10⁵"
+            "note": "Avoid O(n²) when n=10⁵",
+            "captionHi": "यहाँ एक important बात देखिए — O(n²) nested loops work at n <= 3,000 (like 3Sum), but TLE at n = 10⁵ (10¹⁰ ops!).",
+            "noteHi": "याद रखिए: Avoid O(n²) when n=10⁵"
           },
           {
             "caption": "O(2ⁿ) Backtracking / Subsets only fits tiny n <= 20. Always name complexity BEFORE coding!",
@@ -2557,7 +2563,9 @@
             ],
             "dimmed": [],
             "pointers": "5:n<=20",
-            "note": "Constraints reveal the pattern!"
+            "note": "Constraints reveal the pattern!",
+            "captionHi": "अब final step ध्यान से देखिए — O(2ⁿ) Backtracking / Subsets only fits tiny n <= 20. Always name complexity BEFORE coding!",
+            "noteHi": "याद रखिए: Constraints reveal the pattern!"
           }
         ]
       },
@@ -2588,7 +2596,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": "Depth 1 -> 1 frame"
+              "note": "Depth 1 -> 1 frame",
+              "captionHi": "देखिए, शुरू से समझते हैं — dfs(root) pushes Frame 1 onto the JVM call stack.",
+              "noteHi": "याद रखिए: Depth 1 -> 1 frame"
             },
             {
               "caption": "dfs(left) pushes Frame 2 before Frame 1 returns.",
@@ -2604,7 +2614,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Depth 2 -> 2 frames"
+              "note": "Depth 2 -> 2 frames",
+              "captionHi": "अब अगले step में क्या होता है? dfs(left) pushes Frame 2 before Frame 1 return करता है.",
+              "noteHi": "याद रखिए: Depth 2 -> 2 frames"
             },
             {
               "caption": "At depth h, h stack frames live in memory simultaneously -> Space = O(h)!",
@@ -2622,7 +2634,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Skewed tree: h = n -> O(n) space!"
+              "note": "Skewed tree: h = n -> O(n) space!",
+              "captionHi": "अब final step ध्यान से देखिए — At depth h, h stack frames live in memory simultaneously -> Space = O(h)!",
+              "noteHi": "याद रखिए: Skewed tree: h = n -> O(n) space!"
             }
           ]
         },
@@ -2648,12 +2662,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Geometric growth (1.5x/2x) spreads the O(n) copy cost across O(n) cheap writes -> amortized O(1)."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। Many candidates say DFS on a binary tree uses O(1) space because they created no HashMap. Wrong! Every recursive call pushes a stack frame onto the JVM call stack — so DFS uses O(h) space (O(log n) balanced, O(n) skewed)!",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest rule: Time = dominant operations as n grows; Space = extra memory + max recursion depth."
       },
       "step2": {
         "title": "Amortized Time, Output Space & Interview Delivery",
         "body": "Always distinguish Auxiliary Space (extra maps/stacks you allocate) from Output Space (the returned list). Mention amortized O(1) for ArrayList/HashMap resizing, and for Strings remember Java strings are immutable — concatenating inside a loop is O(n²), while StringBuilder keeps it O(n).",
-        "hinglish": "Hinglish: Interviewer ko clearly bolo — Time O(n), Auxiliary Space O(n), aur String loop mein hamesha StringBuilder!"
+        "hinglish": "चलिए Amortized Time, Output Space & Interview Delivery को आसान तरीके से समझते हैं। Interviewer ko clearly bolo — Time O(n), Auxiliary Space O(n), aur String loop mein hamesha StringBuilder! — detail में देखें: Always distinguish Auxiliary Space (extra maps/stacks you allocate) from Output Space (the returned list). Mention amortized O(1) for ArrayList/HashMap resizing, and for Strings remember Java strings are immutable — concatenating inside a loop is O(n²), while StringBuilder keeps it O(n)."
       },
       "typed": {
         "prompt": "Explain how you analyze Time & Space complexity in an interview — include constraints (n=10⁵), recursion stack space, and amortized O(1).",
@@ -2690,7 +2706,14 @@
         "modelAnswer": "Check constraints first (n <= 10⁵ requires O(n) or O(n log n), not O(n²)). State both Time and Auxiliary Space — always counting recursion call-stack depth O(h) for DFS/backtracking — and note amortized O(1) for dynamic array/HashMap resizing.",
         "altExample": "Think of a kitchen counter: Time is total cooking minutes; Space is how many bowls + stacked pans (recursion stack!) sit on the counter at the same peak moment.",
         "retryPrompt": "Again in 3 lines: how do constraints guide Time, why does recursion cost Space, and what is amortized O(1)?"
-      }
+      },
+      "useCaseEn": "Why Learn Big-O? In production & coding interviews, a solution that passes on 100 items can freeze your server on 1,000,000 items. Reading constraints lets you predict the exact algorithm before writing a single line of Java.",
+      "useCaseHi": "क्यों सीखें Big-O? Interview और real production में जो code 100 items पर fast चलता है, वही 10 lakh users पर server freeze कर सकता है। Constraints देखते ही आप सही algorithm और pattern guess कर पाएंगे।",
+      "linkedDsa": [
+        "Two Sum",
+        "Contains Duplicate",
+        "Binary Search"
+      ]
     },
     {
       "id": "hash",
@@ -2701,7 +2724,7 @@
       "step1": {
         "title": "The one idea",
         "body": "A HashMap does not search. It calculates where a key lives. hashCode() gives a number, the map turns it into a bucket index, and equals() checks the exact key inside that bucket. That is why lookup is O(1) on average. Two Sum uses this: for each number x, ask the map: have I already seen target minus x?",
-        "hinglish": "Hinglish: HashMap dhundhta nahi hai, woh calculate karke seedha sahi bucket par jata hai. Isiliye fast hai."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। HashMap dhundhta nahi hai, woh calculate karke seedha sahi bucket par jata hai. Isiliye fast hai. — detail में देखें: A HashMap does not search. It calculates where a key lives. hashCode() gives a number, the map turns it into a bucket index, and equals() checks the exact key inside that bucket. That is why lookup is O(1) on average. Two Sum uses this: for each number x, ask the map: have I already seen target minus x?"
       },
       "animation": {
         "title": "Animated: Two Sum with a HashMap — nums [2,7,11,15], target 9",
@@ -2722,7 +2745,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "0:x",
-            "note": "Need = target − x"
+            "note": "Need = target − x",
+            "captionHi": "देखिए, शुरू से समझते हैं — शुरुआत करते हैं an empty map. अब हम देखते हैं 2. हमें चाहिए 9 − 2 = 7. क्या 7 map में है? अभी नहीं है।",
+            "noteHi": "याद रखिए: Need = target − x"
           },
           {
             "caption": "So we store 2 → index 0 in the map, and move on.",
@@ -2741,7 +2766,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Store what you have seen"
+            "note": "Store what you have seen",
+            "captionHi": "अब अगले step में क्या होता है? So we store 2 → index 0 in the map, and move on.",
+            "noteHi": "याद रखिए: Store what you have seen"
           },
           {
             "caption": "Now x = 7. We need 9 − 7 = 2. Is 2 in the map? YES, at index 0.",
@@ -2761,7 +2788,9 @@
             ],
             "dimmed": [],
             "pointers": "1:x",
-            "note": "One lookup, no searching"
+            "note": "One lookup, no searching",
+            "captionHi": "यहाँ एक important बात देखिए — Now x = 7. हमें चाहिए 9 − 7 = 2. Is 2 in the map? YES, at index 0.",
+            "noteHi": "याद रखिए: One lookup, no searching"
           },
           {
             "caption": "Answer: indices [0, 1]. One pass, O(n) time, O(n) extra space for the map.",
@@ -2779,7 +2808,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Say the complexity out loud"
+            "note": "Say the complexity out loud",
+            "captionHi": "अब final step ध्यान से देखिए — Answer: indices [0, 1]. One pass, O(n) time, O(n) extra space for the map.",
+            "noteHi": "याद रखिए: Say the complexity out loud"
           }
         ]
       },
@@ -2812,7 +2843,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "0:x",
-              "note": "Check first"
+              "note": "Check first",
+              "captionHi": "देखिए, शुरू से समझते हैं — x = 5. Need 10 − 5 = 5. Map is empty, so no pair yet.",
+              "noteHi": "याद रखिए: Check first"
             },
             {
               "caption": "Store 5 → 0. Move to x = 1. Need 9. Not in map.",
@@ -2830,7 +2863,9 @@
               ],
               "dimmed": [],
               "pointers": "1:x",
-              "note": ""
+              "note": "",
+              "captionHi": "अब अगले step में क्या होता है? Store 5 → 0. Move to x = 1. Need 9. Not in map.",
+              "noteHi": ""
             },
             {
               "caption": "No pair found — correct. Inserting before checking would have falsely paired 5 with itself.",
@@ -2846,7 +2881,9 @@
                 1
               ],
               "pointers": "",
-              "note": "Order matters"
+              "note": "Order matters",
+              "captionHi": "अब final step ध्यान से देखिए — No pair found — correct. Inserting before checking would have falsely paired 5 with itself.",
+              "noteHi": "याद रखिए: Order matters"
             }
           ]
         },
@@ -2872,12 +2909,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Equal objects must have equal hashCodes, otherwise they land in different buckets and get() looks in the wrong bucket."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। Think of a coat check. You hand over your coat and get a token number. Later you do not search all coats — you show the token and go straight to the right hook. HashMap is the same: hashCode is the token, the bucket is the hook, equals() confirms it is really your coat. Now imagine target 10 and numbers [5, 1]. If 5 puts its own token in first and then checks, it finds itself: 5 + 5 = 10, same element twice. Wrong. Check first, then store.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: checking first is like asking 'have I seen your partner before?' before introducing yourself. You cannot be your own partner."
       },
       "step2": {
         "title": "Inside the map — what interviewers probe",
         "body": "Collisions: two keys can land in the same bucket; they form a small list, and past 8 entries that list becomes a red-black tree. Load factor 0.75: when the map is 75% full it doubles in size and rehashes. ConcurrentHashMap locks per bucket so many threads can work safely; a plain HashMap shared across threads is a bug.",
-        "hinglish": "Hinglish: Ek bucket mein zyada entries ho jayein to tree ban jata hai, aur map 75% bhar jaye to size double ho jata hai."
+        "hinglish": "चलिए Inside the map — what interviewers probe को आसान तरीके से समझते हैं। Ek bucket mein zyada entries ho jayein to tree ban jata hai, aur map 75% bhar jaye to size double ho jata hai. — detail में देखें: Collisions: two keys can land in the same bucket; they form a small list, and past 8 entries that list becomes a red-black tree. Load factor 0.75: when the map is 75% full it doubles in size and rehashes. ConcurrentHashMap locks per bucket so many threads can work safely; a plain HashMap shared across threads is a bug."
       },
       "typed": {
         "prompt": "Now you teach me: explain HashMap in 3–4 lines, as if I am the interviewer. Cover: how lookup works, collisions, and resizing.",
@@ -2925,7 +2964,14 @@
         "time": "O(1) avg · O(n) worst (O(log n) treeified)",
         "space": "O(n) for map entries",
         "why": "Load factor 0.75 triggers amortized O(1) resize; bucket treeifies past 8 collisions."
-      }
+      },
+      "useCaseEn": "Real-World Use Case: Every user login lookup, API rate-limit counter, cache table, and duplicate detector relies on O(1) HashMap access instead of slow O(n) scans.",
+      "useCaseHi": "Real-World Use Case: हर user login lookup, cache table, rate-limiter और duplicate detector O(1) HashMap पर चलता है। Slow O(n) loop हटाकर instant O(1) answer पाने के लिए HashMap सबसे powerful tool है।",
+      "linkedDsa": [
+        "Two Sum",
+        "Contains Duplicate",
+        "Group Anagrams"
+      ]
     },
     {
       "id": "window",
@@ -2936,7 +2982,7 @@
       "step1": {
         "title": "The one idea",
         "body": "For 'longest substring without repeating characters', keep a window [left, right] that is always valid — no duplicates inside. Expand right one step at a time. If the new character already exists inside, move left past its previous position. The window never needs to restart, so total work is O(n).",
-        "hinglish": "Hinglish: Window ko valid rakho. Duplicate aaye to left ko aage badha do, shuru se start mat karo."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। Window ko valid rakho. Duplicate aaye to left ko aage badha do, shuru se start mat karo. — detail में देखें: For 'longest substring without repeating characters', keep a window [left, right] that is always valid — no duplicates inside. Expand right one step at a time. If the new character already exists inside, move left past its previous position. The window never needs to restart, so total work is O(n)."
       },
       "animation": {
         "title": "Animated: longest substring without repeats — s = a b c a",
@@ -2956,7 +3002,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "0:L,R",
-            "note": "Window is always valid"
+            "note": "Window is always valid",
+            "captionHi": "देखिए, शुरू से समझते हैं — left = 0, right = 0. Window = 'a'. valid है. Best = 1.",
+            "noteHi": "याद रखिए: Window is always valid"
           },
           {
             "caption": "right moves: window = 'ab', then 'abc'. Best = 3.",
@@ -2974,7 +3022,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "0:L,2:R",
-            "note": "Expand right"
+            "note": "Expand right",
+            "captionHi": "अब अगले step में क्या होता है? right moves: window = 'ab', then 'abc'. Best = 3.",
+            "noteHi": "याद रखिए: Expand right"
           },
           {
             "caption": "right reaches the second 'a'. 'a' already exists at index 0 — window would be invalid.",
@@ -2992,7 +3042,9 @@
             ],
             "dimmed": [],
             "pointers": "0:L,3:R",
-            "note": "Duplicate enters"
+            "note": "Duplicate enters",
+            "captionHi": "यहाँ एक important बात देखिए — right reaches the second 'a'. 'a' already exists at index 0 — window would be invalid.",
+            "noteHi": "याद रखिए: Duplicate enters"
           },
           {
             "caption": "Move left past the old 'a': left = 1. Window = 'bca'. Valid again, length 3.",
@@ -3012,7 +3064,9 @@
               0
             ],
             "pointers": "1:L,3:R",
-            "note": "Shrink left, never restart"
+            "note": "Shrink left, never restart",
+            "captionHi": "अब अगले step में क्या होता है? Move left past the old 'a': left = 1. Window = 'bca'. valid है again, length 3.",
+            "noteHi": "याद रखिए: Shrink left, never restart"
           },
           {
             "caption": "Done. Best = 3. Each pointer moved at most n times: O(n).",
@@ -3030,7 +3084,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Two pointers, one pass"
+            "note": "Two pointers, one pass",
+            "captionHi": "अब final step ध्यान से देखिए — Done. Best = 3. Each pointer moved at most n times: O(n).",
+            "noteHi": "याद रखिए: Two pointers, one pass"
           }
         ]
       },
@@ -3067,7 +3123,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "0:L,1:R",
-              "note": ""
+              "note": "",
+              "captionHi": "देखिए, शुरू से समझते हैं — Window 'pw' — valid, best 2.",
+              "noteHi": ""
             },
             {
               "caption": "Second 'w' arrives. Move left past the first 'w' (index 1): left = 2. Window = 'w'.",
@@ -3088,7 +3146,9 @@
                 1
               ],
               "pointers": "2:L,R",
-              "note": "Shrink to restore validity"
+              "note": "Shrink to restore validity",
+              "captionHi": "अब अगले step में क्या होता है? Second 'w' arrives. Move left past the first 'w' (index 1): left = 2. Window = 'w'.",
+              "noteHi": "याद रखिए: Shrink to restore validity"
             },
             {
               "caption": "Expand: 'wk', 'wke' — best 3.",
@@ -3111,7 +3171,9 @@
                 1
               ],
               "pointers": "2:L,4:R",
-              "note": ""
+              "note": "",
+              "captionHi": "यहाँ एक important बात देखिए — Expand: 'wk', 'wke' — best 3.",
+              "noteHi": ""
             },
             {
               "caption": "Last 'w' duplicates index 2, so left jumps to 3. Window 'kew', length 3. Answer 3.",
@@ -3135,7 +3197,9 @@
                 2
               ],
               "pointers": "3:L,5:R",
-              "note": "O(n) total"
+              "note": "O(n) total",
+              "captionHi": "अब final step ध्यान से देखिए — Last 'w' duplicates index 2, so left jumps to 3. Window 'kew', length 3. Answer 3.",
+              "noteHi": "याद रखिए: O(n) total"
             }
           ]
         },
@@ -3161,12 +3225,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Expand until valid, then shrink while still valid, recording the smallest valid window. Same invariant, opposite goal."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। Imagine a train coach where no two passengers may share the same name. Passengers board at the right end. When a second 'Asha' boards, the first Asha and everyone before her must get down from the left end. The coach keeps moving forward — it never goes back to the first station. That is the sliding window.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: left only moves forward, like a one-way street. It jumps past the old duplicate, but never goes back."
       },
       "step2": {
         "title": "Two pointers on sorted arrays",
         "body": "For 3Sum or Container With Most Water, sort first, then put pointers at both ends. Move the pointer that can improve the answer: in Container, always move the shorter wall, because moving the taller wall can only shrink the area. Sorting costs O(n log n) but buys O(n) searching.",
-        "hinglish": "Hinglish: Sorted array mein dono ends se pointers chalao; jo side kamzor hai, usi ko move karo."
+        "hinglish": "चलिए Two pointers on sorted arrays को आसान तरीके से समझते हैं। Sorted array mein dono ends se pointers chalao; jo side kamzor hai, usi ko move karo. — detail में देखें: For 3Sum or Container With Most Water, sort first, then put pointers at both ends. Move the pointer that can improve the answer: in Container, always move the shorter wall, because moving the taller wall can only shrink the area. Sorting costs O(n log n) but buys O(n) searching."
       },
       "typed": {
         "prompt": "Teach me back: what is the sliding-window invariant, and why is the total complexity O(n) and not O(n²)?",
@@ -3214,7 +3280,14 @@
         "time": "O(n) — each element enters & leaves window once",
         "space": "O(min(n, alphabet)) map or O(1) for 2 pointers",
         "why": "Left and right pointers only move forward, never nested O(n²)."
-      }
+      },
+      "useCaseEn": "Real-World Use Case: Tracking API requests in the last 60 seconds, network packet throughput, and finding the longest unique stream segment in real time — all use a monotonic Sliding Window.",
+      "useCaseHi": "Real-World Use Case: पिछले 60 seconds की API traffic count करना, live stream analyze करना, या longest unique substring निकालना — हर जगह Sliding Window use होता है ताकि O(n²) काम सिर्फ O(n) में हो जाए।",
+      "linkedDsa": [
+        "Longest Substring Without Repeating Characters",
+        "Best Time to Buy & Sell Stock",
+        "Minimum Window Substring"
+      ]
     },
     {
       "id": "stack",
@@ -3225,7 +3298,7 @@
       "step1": {
         "title": "The one idea",
         "body": "A stack is LIFO: the last thing pushed is the first popped. That matches nested things — brackets, function calls, undo. Valid Parentheses: push every opener; when a closer arrives, it must match the top of the stack. In Java use ArrayDeque, never the legacy Stack class.",
-        "hinglish": "Hinglish: Stack matlab jo sabse last gaya, wahi sabse pehle bahar. Brackets ke liye perfect hai."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। Stack matlab jo sabse last gaya, wahi sabse pehle bahar. Brackets ke liye perfect hai. — detail में देखें: A stack is LIFO: the last thing pushed is the first popped. That matches nested things — brackets, function calls, undo. Valid Parentheses: push every opener; when a closer arrives, it must match the top of the stack. In Java use ArrayDeque, never the legacy Stack class."
       },
       "animation": {
         "title": "Animated: Valid Parentheses — s = ( [ ] )",
@@ -3242,7 +3315,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "",
-            "note": "Push openers"
+            "note": "Push openers",
+            "captionHi": "देखिए, शुरू से समझते हैं — See '(' — push it. Stack: (।",
+            "noteHi": "याद रखिए: Push openers"
           },
           {
             "caption": "See '[' — push it. Stack bottom→top: ( [",
@@ -3256,7 +3331,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "",
-            "note": "Top is the most recent opener"
+            "note": "Top is the most recent opener",
+            "captionHi": "अब अगले step में क्या होता है? See '[' — push it. Stack bottom→top: ( [।",
+            "noteHi": "याद रखिए: Top is the most recent opener"
           },
           {
             "caption": "See ']' — it matches top '['. Pop. Stack: (",
@@ -3269,7 +3346,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Closer must match the top"
+            "note": "Closer must match the top",
+            "captionHi": "यहाँ एक important बात देखिए — See ']' — it matches top '['. Stack से pop करते हैं. Stack: (।",
+            "noteHi": "याद रखिए: Closer must match the top"
           },
           {
             "caption": "See ')' — matches top '('. Pop. Stack empty at the end: VALID.",
@@ -3282,7 +3361,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Empty stack = balanced"
+            "note": "Empty stack = balanced",
+            "captionHi": "अब final step ध्यान से देखिए — See ')' — matches top '('. Stack से pop करते हैं. Stack empty at the end: VALID.",
+            "noteHi": "याद रखिए: Empty stack = balanced"
           }
         ]
       },
@@ -3313,7 +3394,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": ""
+              "note": "",
+              "captionHi": "देखिए, शुरू से समझते हैं — Stack में push करते हैं '{'.",
+              "noteHi": ""
             },
             {
               "caption": "'}' matches top '{' — pop. Stack empty.",
@@ -3326,7 +3409,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": ""
+              "note": "",
+              "captionHi": "अब अगले step में क्या होता है? '}' matches top '{' — pop. Stack empty.",
+              "noteHi": ""
             },
             {
               "caption": "Push '('.",
@@ -3339,7 +3424,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": ""
+              "note": "",
+              "captionHi": "यहाँ एक important बात देखिए — Stack में push करते हैं '('.",
+              "noteHi": ""
             },
             {
               "caption": "')' matches — pop. Empty at end: VALID.",
@@ -3352,7 +3439,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": ""
+              "note": "",
+              "captionHi": "अब final step ध्यान से देखिए — ')' matches — pop. Empty at end: VALID.",
+              "noteHi": ""
             }
           ]
         },
@@ -3378,12 +3467,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Each entry remembers the minimum up to that point, so the top always knows the current min in O(1)."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। Plates in a stack: you can only take the top plate. Brackets are plates. '(' goes down, then '[' on top of it. To remove '(' you must first remove '['. In '([)]', someone tries to pull out the '(' plate while '[' is still on top. Impossible — that is exactly the mismatch.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: every opener must be closed by its partner, in reverse order, and nothing may be left over."
       },
       "step2": {
         "title": "Queue — the other end",
         "body": "A queue is FIFO: first in, first out — like a payment processing line. BFS uses a queue so nodes are visited level by level. Producer–consumer in Java uses BlockingQueue, which handles waiting and signalling safely between threads. ArrayDeque works as both stack and queue.",
-        "hinglish": "Hinglish: Queue matlab line — jo pehle aaya, pehle gaya. BFS aur payment processing mein yahi hota hai."
+        "hinglish": "चलिए Queue — the other end को आसान तरीके से समझते हैं। Queue matlab line — jo pehle aaya, pehle gaya. BFS aur payment processing mein yahi hota hai. — detail में देखें: A queue is FIFO: first in, first out — like a payment processing line. BFS uses a queue so nodes are visited level by level. Producer–consumer in Java uses BlockingQueue, which handles waiting and signalling safely between threads. ArrayDeque works as both stack and queue."
       },
       "typed": {
         "prompt": "Teach me: when do you reach for a stack, and when for a queue? Give one interview example of each.",
@@ -3434,7 +3525,14 @@
         "time": "O(n) — each element pushed & popped at most once",
         "space": "O(n) worst case (e.g. all openers)",
         "why": "Even with an inner while loop in Monotonic Stack, total pops <= n!"
-      }
+      },
+      "useCaseEn": "Real-World Use Case: Browser Back history, Undo/Redo in editors, JSON/HTML tag validators, and Java's own method call stack all depend on LIFO Stack invariants.",
+      "useCaseHi": "Real-World Use Case: Browser का Back button, editor में Undo-Redo, bracket matching, और Java का method call stack — सब LIFO Stack पर चलते हैं। जो सबसे बाद में खुला, वही सबसे पहले बंद होगा।",
+      "linkedDsa": [
+        "Valid Parentheses",
+        "Min Stack",
+        "Daily Temperatures"
+      ]
     },
     {
       "id": "binary",
@@ -3445,7 +3543,7 @@
       "step1": {
         "title": "The one idea",
         "body": "Binary search needs one thing: a monotonic decision. In a sorted array, comparing with the middle tells you which half to throw away. Use mid = lo + (hi − lo) / 2 to avoid overflow, and keep your bounds consistent (lo <= hi with hi = mid − 1, or lo < hi with hi = mid).",
-        "hinglish": "Hinglish: Har step mein aadha search space khatam. Bas decision monotonic hona chahiye."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। Har step mein aadha search space khatam. Bas decision monotonic hona chahiye. — detail में देखें: Binary search needs one thing: a monotonic decision. In a sorted array, comparing with the middle tells you which half to throw away. Use mid = lo + (hi − lo) / 2 to avoid overflow, and keep your bounds consistent (lo <= hi with hi = mid − 1, or lo < hi with hi = mid)."
       },
       "animation": {
         "title": "Animated: search 7 in [1,3,5,7,9,11]",
@@ -3467,7 +3565,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "0:lo,2:mid,5:hi",
-            "note": "Compare with the middle"
+            "note": "Compare with the middle",
+            "captionHi": "देखिए, शुरू से समझते हैं — lo=0, hi=5, mid=2 → value 5. 5 < 7, so throw away the left half.",
+            "noteHi": "याद रखिए: Compare with the middle"
           },
           {
             "caption": "lo=3, hi=5, mid=4 → value 9. 9 > 7, throw away the right half.",
@@ -3489,7 +3589,9 @@
               2
             ],
             "pointers": "3:lo,4:mid,5:hi",
-            "note": "Half gone each step"
+            "note": "Half gone each step",
+            "captionHi": "अब अगले step में क्या होता है? lo=3, hi=5, mid=4 → value 9. 9 > 7, throw away the right half.",
+            "noteHi": "याद रखिए: Half gone each step"
           },
           {
             "caption": "lo=3, hi=3, mid=3 → value 7. Found at index 3.",
@@ -3513,7 +3615,9 @@
               5
             ],
             "pointers": "3:mid",
-            "note": "O(log n) steps"
+            "note": "O(log n) steps",
+            "captionHi": "अब final step ध्यान से देखिए — lo=3, hi=3, mid=3 → value 7. Found at index 3.",
+            "noteHi": "याद रखिए: O(log n) steps"
           }
         ]
       },
@@ -3555,7 +3659,9 @@
                 2
               ],
               "pointers": "3:mid",
-              "note": "Good → go right"
+              "note": "Good → go right",
+              "captionHi": "देखिए, शुरू से समझते हैं — mid = version 4. Good. First bad is to the right.",
+              "noteHi": "याद रखिए: Good → go right"
             },
             {
               "caption": "mid = version 6. Bad. First bad is 6 or earlier.",
@@ -3578,7 +3684,9 @@
                 7
               ],
               "pointers": "5:mid",
-              "note": "Bad → go left"
+              "note": "Bad → go left",
+              "captionHi": "अब अगले step में क्या होता है? mid = version 6. Bad. First bad is 6 or earlier.",
+              "noteHi": "याद रखिए: Bad → go left"
             },
             {
               "caption": "mid = version 5. Good. So first bad = 6. Three checks for 8 versions.",
@@ -3606,7 +3714,9 @@
                 7
               ],
               "pointers": "",
-              "note": "log2(8) = 3"
+              "note": "log2(8) = 3",
+              "captionHi": "अब final step ध्यान से देखिए — mid = version 5. Good. So first bad = 6. Three checks for 8 versions.",
+              "noteHi": "याद रखिए: log2(8) = 3"
             }
           ]
         },
@@ -3632,12 +3742,14 @@
           ],
           "correctIndex": 1,
           "explanation": "If speed x finishes in time, every faster speed also works. That monotonic check() is what you search over."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। I pick a number between 1 and 100. You guess 50; I say 'higher'. Now 1–50 is dead. Guess 75; 'lower'. 76–100 dead. Each guess halves the range — about 7 guesses always win. Binary search is that game, and the 'higher/lower' answer is the monotonic decision.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: always ask 'which half can I throw away?' If you can answer that, binary search works."
       },
       "step2": {
         "title": "Search on the answer",
         "body": "Koko, capacity-to-ship, split-array: the answer lives in a range, and check(answer) is monotonic — once it becomes true it stays true. Binary search the smallest value where check() passes. In interviews, saying 'the predicate is monotonic, so I can binary search the answer' is the sentence that earns the follow-up.",
-        "hinglish": "Hinglish: Answer ek range mein hai aur check monotonic hai — to answer par hi binary search lagao."
+        "hinglish": "चलिए Search on the answer को आसान तरीके से समझते हैं। Answer ek range mein hai aur check monotonic hai — to answer par hi binary search lagao. — detail में देखें: Koko, capacity-to-ship, split-array: the answer lives in a range, and check(answer) is monotonic — once it becomes true it stays true. Binary search the smallest value where check() passes. In interviews, saying 'the predicate is monotonic, so I can binary search the answer' is the sentence that earns the follow-up."
       },
       "typed": {
         "prompt": "Teach me: what single property must exist for binary search to work, and how does Koko use it without a sorted array?",
@@ -3684,7 +3796,10 @@
         "time": "O(log n) or O(n log(maxRange)) on answer",
         "space": "O(1) iterative · O(log n) recursive stack",
         "why": "Search space halves every iteration; prefer iterative to keep O(1) space."
-      }
+      },
+      "useCaseEn": "Why Learn Binary search & search-on-answer? Interviewers test this directly to verify you can reason about real production backend systems under load.",
+      "useCaseHi": "क्यों सीखें Binary search & search-on-answer? Interviews में यह directly test किया जाता है ताकि पता चले आप real production systems कैसे design और debug करते हैं।",
+      "linkedDsa": []
     },
     {
       "id": "linked",
@@ -3695,7 +3810,7 @@
       "step1": {
         "title": "The one idea",
         "body": "Reversing a linked list needs three pointers: prev, curr, next. Save next BEFORE you flip curr.next, or you lose the rest of the list forever. A dummy head node removes special cases when the head itself changes. Fast/slow pointers find middles and cycles in one pass.",
-        "hinglish": "Hinglish: Next pointer ko pehle bacha lo, phir flip karo — warna baaki list kho jayegi."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। Next pointer ko pehle bacha lo, phir flip karo — warna baaki list kho jayegi. — detail में देखें: Reversing a linked list needs three pointers: prev, curr, next. Save next BEFORE you flip curr.next, or you lose the rest of the list forever. A dummy head node removes special cases when the head itself changes. Fast/slow pointers find middles and cycles in one pass."
       },
       "animation": {
         "title": "Animated: reverse 1 → 2 → 3",
@@ -3715,7 +3830,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "0:prev,1:curr",
-            "note": "Save next before flipping"
+            "note": "Save next before flipping",
+            "captionHi": "देखिए, शुरू से समझते हैं — prev = null, curr = 1. Save next = 2 first.",
+            "noteHi": "याद रखिए: Save next before flipping"
           },
           {
             "caption": "Flip: 1.next = null. Move prev = 1, curr = 2.",
@@ -3732,7 +3849,9 @@
             ],
             "dimmed": [],
             "pointers": "0:prev,1:curr",
-            "note": "One link reversed"
+            "note": "One link reversed",
+            "captionHi": "अब अगले step में क्या होता है? Flip: 1.next = null. Move prev = 1, curr = 2.",
+            "noteHi": "याद रखिए: One link reversed"
           },
           {
             "caption": "Save next = 3, flip 2.next = 1. prev = 2, curr = 3.",
@@ -3748,7 +3867,9 @@
             ],
             "dimmed": [],
             "pointers": "0:prev,1:curr",
-            "note": "Same three steps"
+            "note": "Same three steps",
+            "captionHi": "यहाँ एक important बात देखिए — Save next = 3, flip 2.next = 1. prev = 2, curr = 3.",
+            "noteHi": "याद रखिए: Same three steps"
           },
           {
             "caption": "Flip 3.next = 2. curr = null, stop. Result: 3 → 2 → 1.",
@@ -3761,7 +3882,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "O(n) time, O(1) space"
+            "note": "O(n) time, O(1) space",
+            "captionHi": "अब final step ध्यान से देखिए — Flip 3.next = 2. curr = null, stop. Result: 3 → 2 → 1.",
+            "noteHi": "याद रखिए: O(n) time, O(1) space"
           }
         ]
       },
@@ -3796,7 +3919,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "0:slow,fast",
-              "note": "Fast moves 2, slow moves 1"
+              "note": "Fast moves 2, slow moves 1",
+              "captionHi": "देखिए, शुरू से समझते हैं — slow and fast both start at 1.",
+              "noteHi": "याद रखिए: Fast moves 2, slow moves 1"
             },
             {
               "caption": "slow = 2, fast = 3.",
@@ -3814,7 +3939,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "1:slow,2:fast",
-              "note": ""
+              "note": "",
+              "captionHi": "अब अगले step में क्या होता है? slow = 2, fast = 3.",
+              "noteHi": ""
             },
             {
               "caption": "slow = 3, fast = 5. Fast is at the end, so slow is the middle: 3.",
@@ -3836,7 +3963,9 @@
                 4
               ],
               "pointers": "2:slow",
-              "note": "One pass, no length count"
+              "note": "One pass, no length count",
+              "captionHi": "अब final step ध्यान से देखिए — slow = 3, fast = 5. Fast is at the end, so slow is the middle: 3.",
+              "noteHi": "याद रखिए: One pass, no length count"
             }
           ]
         },
@@ -3862,12 +3991,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Map gives O(1) lookup; the doubly linked list gives O(1) move-to-front and evict-from-tail."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। Each coach points to the next coach. To reverse the train you uncouple coach 1 and point it backwards — but first, note which coach was behind it, or you will never find the rest of the train in the yard. Save next, flip, move on. Same dance, three pointers.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: never let go of the rope ahead of you until you have grabbed the next one."
       },
       "step2": {
         "title": "LRU — where lists meet real systems",
         "body": "LRU Cache is HashMap + doubly linked list: most-recent at the head, evict from the tail. It is the same idea as database buffer pools and CDN caches. In Java, LinkedHashMap with accessOrder=true gives it almost free — but interviewers want you to build it and explain why both structures are needed.",
-        "hinglish": "Hinglish: Map se dhundho O(1) mein, list se purana wala bahar nikalo O(1) mein."
+        "hinglish": "चलिए LRU — where lists meet real systems को आसान तरीके से समझते हैं। Map se dhundho O(1) mein, list se purana wala bahar nikalo O(1) mein. — detail में देखें: LRU Cache is HashMap + doubly linked list: most-recent at the head, evict from the tail. It is the same idea as database buffer pools and CDN caches. In Java, LinkedHashMap with accessOrder=true gives it almost free — but interviewers want you to build it and explain why both structures are needed."
       },
       "typed": {
         "prompt": "Teach me the three-pointer reversal and why LRU needs both a map and a list.",
@@ -3913,7 +4044,10 @@
         "time": "O(n) traversal · O(1) LRU get/put",
         "space": "O(1) pointer tricks · O(capacity) for LRU",
         "why": "Dummy node & fast/slow pointers avoid extra arrays; LRU needs map + DLL."
-      }
+      },
+      "useCaseEn": "Why Learn Linked list & LRU cache? Interviewers test this directly to verify you can reason about real production backend systems under load.",
+      "useCaseHi": "क्यों सीखें Linked list & LRU cache? Interviews में यह directly test किया जाता है ताकि पता चले आप real production systems कैसे design और debug करते हैं।",
+      "linkedDsa": []
     },
     {
       "id": "tree",
@@ -3924,7 +4058,7 @@
       "step1": {
         "title": "The one idea",
         "body": "Most tree problems are one question: what should dfs(node) return to its parent? For Diameter, each call returns the height of its subtree, while a global best tracks leftHeight + rightHeight. Handle null first. For level order, use a queue and snapshot its size per level (BFS).",
-        "hinglish": "Hinglish: Har recursive call parent ko kya return karega — bas ye decide kar lo, problem solve."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। Har recursive call parent ko kya return karega — bas ye decide kar lo, problem solve. — detail में देखें: Most tree problems are one question: what should dfs(node) return to its parent? For Diameter, each call returns the height of its subtree, while a global best tracks leftHeight + rightHeight. Handle null first. For level order, use a queue and snapshot its size per level (BFS)."
       },
       "animation": {
         "title": "Animated: height & diameter — tree 1 with children 2, 3; 2 has child 4",
@@ -3944,7 +4078,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "0:root",
-            "note": "DFS goes down first"
+            "note": "DFS goes down first",
+            "captionHi": "देखिए, शुरू से समझते हैं — Tree: root 1, children 2 and 3, and 4 under 2. We ask each node: your height?",
+            "noteHi": "याद रखिए: DFS goes down first"
           },
           {
             "caption": "Node 4: no children, height 1. Node 3: height 1.",
@@ -3961,7 +4097,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "",
-            "note": "Leaves return 1"
+            "note": "Leaves return 1",
+            "captionHi": "अब अगले step में क्या होता है? Node 4: no children, height 1. Node 3: height 1.",
+            "noteHi": "याद रखिए: Leaves return 1"
           },
           {
             "caption": "Node 2: left height 1 (node 4), right 0. Returns 2. Diameter candidate at 2: 1.",
@@ -3980,7 +4118,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Return 1 + max(child heights)"
+            "note": "Return 1 + max(child heights)",
+            "captionHi": "यहाँ एक important बात देखिए — Node 2: left height 1 (node 4), right 0. Returns 2. Diameter candidate at 2: 1.",
+            "noteHi": "याद रखिए: Return 1 + max(child heights)"
           },
           {
             "caption": "Node 1: left height 2, right height 1. Diameter candidate: 2 + 1 = 3 edges. Answer 3.",
@@ -3999,7 +4139,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Best path may not pass through root"
+            "note": "Best path may not pass through root",
+            "captionHi": "अब final step ध्यान से देखिए — Node 1: left height 2, right height 1. Diameter candidate: 2 + 1 = 3 edges. Answer 3.",
+            "noteHi": "याद रखिए: Best path may not pass through root"
           }
         ]
       },
@@ -4032,7 +4174,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "0:(−∞,+∞)",
-              "note": "Bounds travel down"
+              "note": "Bounds travel down",
+              "captionHi": "देखिए, शुरू से समझते हैं — Root 10, bounds (−∞, +∞). OK.",
+              "noteHi": "याद रखिए: Bounds travel down"
             },
             {
               "caption": "Node 5, bounds (−∞, 10). 5 is inside. OK.",
@@ -4049,7 +4193,9 @@
               ],
               "dimmed": [],
               "pointers": "1:(−∞,10)",
-              "note": "Left child: high = parent"
+              "note": "Left child: high = parent",
+              "captionHi": "अब अगले step में क्या होता है? Node 5, bounds (−∞, 10). 5 is inside. OK.",
+              "noteHi": "याद रखिए: Left child: high = parent"
             },
             {
               "caption": "Node 12, bounds (5, 10). 12 is NOT < 10 — invalid BST, even though 12 > 5 looks fine locally.",
@@ -4067,7 +4213,9 @@
               ],
               "dimmed": [],
               "pointers": "2:(5,10) ✗",
-              "note": "Local check would miss this"
+              "note": "Local check would miss this",
+              "captionHi": "अब final step ध्यान से देखिए — Node 12, bounds (5, 10). 12 is NOT < 10 — invalid BST, even though 12 > 5 looks fine locally.",
+              "noteHi": "याद रखिए: Local check would miss this"
             }
           ]
         },
@@ -4093,12 +4241,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Keep the best K; the heap top is the weakest of them, ready to be evicted. O(n log k)."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। Rule: everyone in grandfather's left branch must be shorter than grandfather — not just his son. If the son is shorter but the grandson is taller than grandfather, the rule is broken. Bounds travel down: each node inherits 'you must stay between low and high'.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: every node carries a 'allowed range' from its ancestors. Stay inside it or the BST is broken."
       },
       "step2": {
         "title": "Heap — the priority queue",
         "body": "A heap keeps the smallest (or largest) element on top in O(1), with O(log n) insert/remove. Patterns: Top K, K closest points, merge K sorted lists, Task Scheduler. In Java: PriorityQueue with an explicit comparator — and use Integer.compare, never subtraction, to avoid overflow.",
-        "hinglish": "Hinglish: Heap matlab sabse chhota ya sabse bada hamesha top par, bina poori sorting ke."
+        "hinglish": "चलिए Heap — the priority queue को आसान तरीके से समझते हैं। Heap matlab sabse chhota ya sabse bada hamesha top par, bina poori sorting ke. — detail में देखें: A heap keeps the smallest (or largest) element on top in O(1), with O(log n) insert/remove. Patterns: Top K, K closest points, merge K sorted lists, Task Scheduler. In Java: PriorityQueue with an explicit comparator — and use Integer.compare, never subtraction, to avoid overflow."
       },
       "typed": {
         "prompt": "Teach me: for Diameter of a Binary Tree, what does dfs return, what does it update globally, and why?",
@@ -4144,7 +4294,14 @@
         "time": "O(n) DFS/BFS · O(n log k) size-K heap",
         "space": "O(h) DFS call stack (O(n) skewed, O(log n) balanced) · O(w) BFS queue",
         "why": "Never forget recursion call-stack space O(h) when stating DFS space!"
-      }
+      },
+      "useCaseEn": "Real-World Use Case: File systems, JSON/DOM trees, org charts, and database B-Tree indexes are trees. Mastering what each DFS call returns to its parent unlocks 80% of tree interview rounds.",
+      "useCaseHi": "Real-World Use Case: File systems, JSON parsers, और database indexes सब Trees हैं। बस यह समझ लीजिए कि हर recursive call अपने parent को क्या return करेगा — 80% tree problems आसान हो जाएंगी।",
+      "linkedDsa": [
+        "Invert Binary Tree",
+        "Lowest Common Ancestor of BST",
+        "Binary Tree Level Order Traversal"
+      ]
     },
     {
       "id": "graph",
@@ -4155,7 +4312,7 @@
       "step1": {
         "title": "The one idea",
         "body": "Number of Islands: scan the grid; when you find land, flood-fill it (DFS/BFS) marking visited, and count one island. BFS explores level by level — that is why it finds shortest paths in unweighted graphs. DFS dives deep — good for reachability and components. Mark visited when you enqueue, not when you dequeue, or nodes get queued twice.",
-        "hinglish": "Hinglish: BFS level by level — shortest path. DFS gehrai mein — components aur reachability."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। BFS level by level — shortest path. DFS gehrai mein — components aur reachability. — detail में देखें: Number of Islands: scan the grid; when you find land, flood-fill it (DFS/BFS) marking visited, and count one island. BFS explores level by level — that is why it finds shortest paths in unweighted graphs. DFS dives deep — good for reachability and components. Mark visited when you enqueue, not when you dequeue, or nodes get queued twice."
       },
       "animation": {
         "title": "Animated: BFS from A — A connects B,C; B connects D; C connects D,E",
@@ -4176,7 +4333,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "0:start",
-            "note": "Mark on enqueue"
+            "note": "Mark on enqueue",
+            "captionHi": "देखिए, शुरू से समझते हैं — Queue: [A]. Visit A, enqueue neighbours B, C. Mark visited now.",
+            "noteHi": "याद रखिए: Mark on enqueue"
           },
           {
             "caption": "Dequeue B, enqueue D. Queue: [C, D]. Level 1 done: B, C.",
@@ -4195,7 +4354,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Level by level"
+            "note": "Level by level",
+            "captionHi": "अब अगले step में क्या होता है? Dequeue B, enqueue D. Queue: [C, D]. Level 1 done: B, C.",
+            "noteHi": "याद रखिए: Level by level"
           },
           {
             "caption": "Dequeue C, enqueue E (D already visited, skip). Queue: [D, E].",
@@ -4215,7 +4376,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Visited prevents duplicates"
+            "note": "Visited prevents duplicates",
+            "captionHi": "यहाँ एक important बात देखिए — Dequeue C, enqueue E (D already visited, skip). Queue: [D, E].",
+            "noteHi": "याद रखिए: Visited prevents duplicates"
           },
           {
             "caption": "Dequeue D, then E. Order: A B C D E. Distances from A: B,C = 1; D,E = 2.",
@@ -4236,7 +4399,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "BFS = shortest steps"
+            "note": "BFS = shortest steps",
+            "captionHi": "अब final step ध्यान से देखिए — Dequeue D, then E. Order: A B C D E. Distances from A: B,C = 1; D,E = 2.",
+            "noteHi": "याद रखिए: BFS = shortest steps"
           }
         ]
       },
@@ -4272,7 +4437,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": "Scan cell by cell"
+              "note": "Scan cell by cell",
+              "captionHi": "देखिए, शुरू से समझते हैं — Grid: land land water / water land water. Scan finds land at (0,0).",
+              "noteHi": "याद रखिए: Scan cell by cell"
             },
             {
               "caption": "Flood-fill: (0,0) and (0,1) are connected — sink both. Island count = 1.",
@@ -4291,7 +4458,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Mark visited by sinking"
+              "note": "Mark visited by sinking",
+              "captionHi": "अब अगले step में क्या होता है? Flood-fill: (0,0) and (0,1) are connected — sink both. Island count = 1.",
+              "noteHi": "याद रखिए: Mark visited by sinking"
             },
             {
               "caption": "Continue scan: land at (1,1), flood-fill alone. Island count = 2.",
@@ -4309,7 +4478,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Answer: 2 islands"
+              "note": "Answer: 2 islands",
+              "captionHi": "अब final step ध्यान से देखिए — Continue scan: land at (1,1), flood-fill alone. Island count = 2.",
+              "noteHi": "याद रखिए: Answer: 2 islands"
             }
           ]
         },
@@ -4335,12 +4506,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Two parents can both discover a node in the same level. Marking on enqueue prevents duplicate queue entries."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। Drop three stones in a pond at the same moment. Ripples expand ring by ring from all three. The first ring to touch a leaf tells you the shortest time. That is multi-source BFS: many starts, one expanding frontier, levels = time.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: BFS = ripples (shortest), DFS = maze walking (explore fully), topo sort = order with prerequisites."
       },
       "step2": {
         "title": "Backtracking cousin",
         "body": "Subsets/Permutations/Word Search: choose, explore, un-choose. Record a copy of the path when complete; prune early when a choice cannot lead anywhere. State the exponential bound out loud — interviewers respect honest complexity.",
-        "hinglish": "Hinglish: Choose karo, explore karo, wapas lo — yahi backtracking hai."
+        "hinglish": "चलिए Backtracking cousin को आसान तरीके से समझते हैं। Choose karo, explore karo, wapas lo — yahi backtracking hai. — detail में देखें: Subsets/Permutations/Word Search: choose, explore, un-choose. Record a copy of the path when complete; prune early when a choice cannot lead anywhere. State the exponential bound out loud — interviewers respect honest complexity."
       },
       "typed": {
         "prompt": "Teach me: BFS vs DFS — how each explores, one problem each, and the visited rule.",
@@ -4386,7 +4559,14 @@
         "time": "O(V + E) for BFS, DFS & Kahn topo sort",
         "space": "O(V) visited + queue/stack (+ O(V+E) adjacency list)",
         "why": "Each vertex and edge is inspected once when visited is marked before enqueue."
-      }
+      },
+      "useCaseEn": "Real-World Use Case: Maps shortest path, social friend recommendations, microservice dependency ordering (Topological Sort), and fraud ring detection are Graph BFS/DFS problems.",
+      "useCaseHi": "Real-World Use Case: Google Maps का shortest route, microservice build order (Topological Sort), और network connectivity — सब Graph BFS और DFS पर based हैं।",
+      "linkedDsa": [
+        "Number of Islands",
+        "Course Schedule",
+        "Rotting Oranges"
+      ]
     },
     {
       "id": "dp",
@@ -4397,7 +4577,7 @@
       "step1": {
         "title": "The one idea",
         "body": "DP is recursion plus memory: solve small subproblems once, reuse answers. Always say three things aloud: the state (what dp[i] means), the transition (how dp[i] is built from smaller answers), and the base case. Coin Change: dp[a] = fewest coins for amount a; dp[0] = 0; dp[a] = 1 + min(dp[a − coin]).",
-        "hinglish": "Hinglish: Chhoti problem ek baar solve karo, answer yaad rakho, badi problem mein reuse karo."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। Chhoti problem ek baar solve karo, answer yaad rakho, badi problem mein reuse karo. — detail में देखें: DP is recursion plus memory: solve small subproblems once, reuse answers. Always say three things aloud: the state (what dp[i] means), the transition (how dp[i] is built from smaller answers), and the base case. Coin Change: dp[a] = fewest coins for amount a; dp[0] = 0; dp[a] = 1 + min(dp[a − coin])."
       },
       "animation": {
         "title": "Animated: Coin Change — coins [1,2,5], amount 6",
@@ -4422,7 +4602,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Base case dp[0] = 0"
+            "note": "Base case dp[0] = 0",
+            "captionHi": "देखिए, शुरू से समझते हैं — dp[0] = 0 coins. dp[1] = 1 (one 1-coin).",
+            "noteHi": "याद रखिए: Base case dp[0] = 0"
           },
           {
             "caption": "dp[2] = 1 (one 2-coin beats 1+1). dp[3] = 2 (2+1).",
@@ -4445,7 +4627,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "dp[a] = 1 + min(dp[a−coin])"
+            "note": "dp[a] = 1 + min(dp[a−coin])",
+            "captionHi": "अब अगले step में क्या होता है? dp[2] = 1 (one 2-coin beats 1+1). dp[3] = 2 (2+1).",
+            "noteHi": "याद रखिए: dp[a] = 1 + min(dp[a−coin])"
           },
           {
             "caption": "dp[4] = 2 (2+2). dp[5] = 1 (one 5-coin).",
@@ -4470,7 +4654,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Fill the table in order"
+            "note": "Fill the table in order",
+            "captionHi": "यहाँ एक important बात देखिए — dp[4] = 2 (2+2). dp[5] = 1 (one 5-coin).",
+            "noteHi": "याद रखिए: Fill the table in order"
           },
           {
             "caption": "dp[6] = 1 + min(dp[5], dp[4], dp[1]) = 1 + 1 = 2 coins (5+1).",
@@ -4496,7 +4682,9 @@
               5
             ],
             "pointers": "",
-            "note": "Answer dp[6] = 2"
+            "note": "Answer dp[6] = 2",
+            "captionHi": "अब final step ध्यान से देखिए — dp[6] = 1 + min(dp[5], dp[4], dp[1]) = 1 + 1 = 2 coins (5+1).",
+            "noteHi": "याद रखिए: Answer dp[6] = 2"
           }
         ]
       },
@@ -4534,7 +4722,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Base cases"
+              "note": "Base cases",
+              "captionHi": "देखिए, शुरू से समझते हैं — ways(0)=1, ways(1)=1. (One way to stand still / take one step.)।",
+              "noteHi": "याद रखिए: Base cases"
             },
             {
               "caption": "ways(2) = ways(1)+ways(0) = 2. ways(3) = ways(2)+ways(1) = 3.",
@@ -4556,7 +4746,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Add previous two"
+              "note": "Add previous two",
+              "captionHi": "अब अगले step में क्या होता है? ways(2) = ways(1)+ways(0) = 2. ways(3) = ways(2)+ways(1) = 3.",
+              "noteHi": "याद रखिए: Add previous two"
             },
             {
               "caption": "ways(4) = 5, ways(5) = 8. Fibonacci pattern, O(n) with the notebook.",
@@ -4580,7 +4772,9 @@
                 4
               ],
               "pointers": "",
-              "note": "Only last two values needed"
+              "note": "Only last two values needed",
+              "captionHi": "अब final step ध्यान से देखिए — ways(4) = 5, ways(5) = 8. Fibonacci pattern, O(n) with the notebook.",
+              "noteHi": "याद रखिए: Only last two values needed"
             }
           ]
         },
@@ -4606,12 +4800,14 @@
           ],
           "correctIndex": 1,
           "explanation": "tails[k] = smallest possible tail of an increasing subsequence of length k+1; binary search finds where x belongs."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। Climbing Stairs: ways(5) = ways(4) + ways(3). Without a notebook you recompute ways(3) again and again — exponential. With a notebook (DP table) each answer is written once and read many times. DP is just that notebook, organised.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: write answers in a table from small to big; each cell uses earlier cells only."
       },
       "step2": {
         "title": "From table to rolling variables",
         "body": "If dp[i] only needs dp[i−1] and dp[i−2], keep two variables — O(1) space. Say this optimisation only after the table version works. 2D DP (Unique Paths, LCS): dp[i][j] from top and left; draw the grid on the whiteboard before coding.",
-        "hinglish": "Hinglish: Sirf pichhle do answers chahiye to poori table mat rakho — do variables kaafi hain."
+        "hinglish": "चलिए From table to rolling variables को आसान तरीके से समझते हैं। Sirf pichhle do answers chahiye to poori table mat rakho — do variables kaafi hain. — detail में देखें: If dp[i] only needs dp[i−1] and dp[i−2], keep two variables — O(1) space. Say this optimisation only after the table version works. 2D DP (Unique Paths, LCS): dp[i][j] from top and left; draw the grid on the whiteboard before coding."
       },
       "typed": {
         "prompt": "Teach me the DP recipe: state, transition, base case — using Coin Change as your example.",
@@ -4658,7 +4854,14 @@
         "time": "O(states × transition cost)",
         "space": "O(states) table → often O(1) or O(row) with space compression",
         "why": "Always state unoptimized table space first, then mention rolling-variable O(1) optimization."
-      }
+      },
+      "useCaseEn": "Real-World Use Case: Payment coin-change routing, diff/spell-checkers, resource packing, and multi-step optimization avoid exponential recomputation by remembering solved subproblems.",
+      "useCaseHi": "Real-World Use Case: Minimum cost routing, spell-checkers, और step-by-step optimization में same subproblem बार-बार solve न करनी पड़े, इसलिए Dynamic Programming subproblem का answer save रखती है।",
+      "linkedDsa": [
+        "Climbing Stairs",
+        "House Robber",
+        "Coin Change"
+      ]
     },
     {
       "id": "sort",
@@ -4669,7 +4872,7 @@
       "step1": {
         "title": "The one idea",
         "body": "Merge Intervals: sort by start time, then sweep once keeping the current merged interval. If next.start <= current.end, they overlap — extend current.end to max of both. Otherwise push current and start a new one. Sorting O(n log n) is the price; the sweep is O(n).",
-        "hinglish": "Hinglish: Pehle start time se sort karo, phir ek sweep mein merge karte jao."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। Pehle start time se sort karo, phir ek sweep mein merge karte jao. — detail में देखें: Merge Intervals: sort by start time, then sweep once keeping the current merged interval. If next.start <= current.end, they overlap — extend current.end to max of both. Otherwise push current and start a new one. Sorting O(n log n) is the price; the sweep is O(n)."
       },
       "animation": {
         "title": "Animated: merge [1,3] [2,6] [8,10] [15,18]",
@@ -4689,7 +4892,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "0:current",
-            "note": "Sort by start first"
+            "note": "Sort by start first",
+            "captionHi": "देखिए, शुरू से समझते हैं — Already sorted by start. Current merged = [1,3].",
+            "noteHi": "याद रखिए: Sort by start first"
           },
           {
             "caption": "Next [2,6]: 2 <= 3, overlap! Extend current to [1,6].",
@@ -4704,7 +4909,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "0:merged",
-            "note": "Overlap → extend end"
+            "note": "Overlap → extend end",
+            "captionHi": "अब अगले step में क्या होता है? Next [2,6]: 2 <= 3, overlap! Extend current to [1,6].",
+            "noteHi": "याद रखिए: Overlap → extend end"
           },
           {
             "caption": "Next [8,10]: 8 > 6, no overlap. Push [1,6], current = [8,10].",
@@ -4721,7 +4928,9 @@
             ],
             "dimmed": [],
             "pointers": "1:current",
-            "note": "Gap → push and restart"
+            "note": "Gap → push and restart",
+            "captionHi": "यहाँ एक important बात देखिए — Next [8,10]: 8 > 6, no overlap. Stack में push करते हैं [1,6], current = [8,10].",
+            "noteHi": "याद रखिए: Gap → push and restart"
           },
           {
             "caption": "[15,18] does not overlap [8,10]. Result: [1,6] [8,10] [15,18].",
@@ -4738,7 +4947,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "One sweep after sorting"
+            "note": "One sweep after sorting",
+            "captionHi": "अब final step ध्यान से देखिए — [15,18] does not overlap [8,10]. Result: [1,6] [8,10] [15,18].",
+            "noteHi": "याद रखिए: One sweep after sorting"
           }
         ]
       },
@@ -4773,7 +4984,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": "Compare neighbours"
+              "note": "Compare neighbours",
+              "captionHi": "देखिए, शुरू से समझते हैं — Compare 5 and 2: out of order, swap → [2,5,4,1].",
+              "noteHi": "याद रखिए: Compare neighbours"
             },
             {
               "caption": "Compare 5 and 4: swap → [2,4,5,1].",
@@ -4792,7 +5005,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Largest bubbles right"
+              "note": "Largest bubbles right",
+              "captionHi": "अब अगले step में क्या होता है? Compare 5 and 4: swap → [2,4,5,1].",
+              "noteHi": "याद रखिए: Largest bubbles right"
             },
             {
               "caption": "Compare 5 and 1: swap → [2,4,1,5]. 5 is home; repeat on the rest.",
@@ -4812,7 +5027,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "O(n²) — know it, then use Arrays.sort"
+              "note": "O(n²) — know it, then use Arrays.sort",
+              "captionHi": "अब final step ध्यान से देखिए — Compare 5 and 1: swap → [2,4,1,5]. 5 is home; repeat on the rest.",
+              "noteHi": "याद रखिए: O(n²) — know it, then use Arrays.sort"
             }
           ]
         },
@@ -4838,12 +5055,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Sort by date, then stably by amount: equal amounts stay in date order. Primitives use dual-pivot quicksort, not stable."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। Think of washing machines (rooms) and laundry loads (meetings). Loads arrive in start-time order. Always check the machine that finishes earliest: if it is free, reuse it; if not, you need another machine. The count of busy machines is your answer.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: line everything up by start time, then walk once, merging overlaps as you go."
       },
       "step2": {
         "title": "Sorting knowledge interviewers check",
         "body": "Know: quicksort average O(n log n), worst O(n²); mergesort stable, O(n) extra space; heapsort in-place. Java: Arrays.sort(int[]) = dual-pivot quicksort; Arrays.sort(Object[]) = TimSort (stable). Comparator: Integer.compare(a,b), never a − b (overflow).",
-        "hinglish": "Hinglish: Comparator mein a − b kabhi mat likho, overflow ho sakta hai. Integer.compare use karo."
+        "hinglish": "चलिए Sorting knowledge interviewers check को आसान तरीके से समझते हैं। Comparator mein a − b kabhi mat likho, overflow ho sakta hai. Integer.compare use karo. — detail में देखें: Know: quicksort average O(n log n), worst O(n²); mergesort stable, O(n) extra space; heapsort in-place. Java: Arrays.sort(int[]) = dual-pivot quicksort; Arrays.sort(Object[]) = TimSort (stable). Comparator: Integer.compare(a,b), never a − b (overflow)."
       },
       "typed": {
         "prompt": "Teach me Merge Intervals in 4 lines: sort key, sweep rule, overlap test, complexity.",
@@ -4885,7 +5104,10 @@
         "time": "O(n log n) sort + O(n) sweep",
         "space": "O(n) output (O(log n) sort stack in Java)",
         "why": "Sorting dominates; sweep pass is linear."
-      }
+      },
+      "useCaseEn": "Why Learn Sorting & intervals? Interviewers test this directly to verify you can reason about real production backend systems under load.",
+      "useCaseHi": "क्यों सीखें Sorting & intervals? Interviews में यह directly test किया जाता है ताकि पता चले आप real production systems कैसे design और debug करते हैं।",
+      "linkedDsa": []
     },
     {
       "id": "concurrency",
@@ -4896,7 +5118,7 @@
       "step1": {
         "title": "The one idea",
         "body": "count++ looks like one step but is three: read, add, write. Two threads can read the same value and both write count+1 — one increment is lost. That is a race condition. volatile guarantees visibility (threads see the latest write) but NOT atomicity. For compound actions use synchronized, ReentrantLock, or atomic classes with CAS.",
-        "hinglish": "Hinglish: count++ teen steps hain. volatile sirf visibility deta hai, atomicity nahi."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। count++ teen steps hain. volatile sirf visibility deta hai, atomicity nahi. — detail में देखें: count++ looks like one step but is three: read, add, write. Two threads can read the same value and both write count+1 — one increment is lost. That is a race condition. volatile guarantees visibility (threads see the latest write) but NOT atomicity. For compound actions use synchronized, ReentrantLock, or atomic classes with CAS."
       },
       "animation": {
         "title": "Animated: race condition — two threads, count starts 0",
@@ -4916,7 +5138,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "",
-            "note": "Both read before either writes"
+            "note": "Both read before either writes",
+            "captionHi": "देखिए, शुरू से समझते हैं — Thread A reads count = 0. Thread B also reads count = 0.",
+            "noteHi": "याद रखिए: Both read before either writes"
           },
           {
             "caption": "A writes 0 + 1 = 1.",
@@ -4931,7 +5155,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "",
-            "note": ""
+            "note": "",
+            "captionHi": "अब अगले step में क्या होता है? A writes 0 + 1 = 1.",
+            "noteHi": ""
           },
           {
             "caption": "B writes its stale 0 + 1 = 1. Final count = 1, but two increments happened!",
@@ -4947,7 +5173,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "",
-            "note": "One update lost — race condition"
+            "note": "One update lost — race condition",
+            "captionHi": "यहाँ एक important बात देखिए — B writes its stale 0 + 1 = 1. आख़िर में count = 1, but two increments happened!",
+            "noteHi": "याद रखिए: One update lost — race condition"
           },
           {
             "caption": "Fix: AtomicInteger.incrementAndGet() (CAS) or synchronized. Result = 2 ✓.",
@@ -4962,7 +5190,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Atomicity fixes the race"
+            "note": "Atomicity fixes the race",
+            "captionHi": "अब final step ध्यान से देखिए — Fix: AtomicInteger.incrementAndGet() (CAS) or synchronized. Result = 2 ✓.",
+            "noteHi": "याद रखिए: Atomicity fixes the race"
           }
         ]
       },
@@ -4997,7 +5227,9 @@
                 1
               ],
               "pointers": "",
-              "note": "Mutual exclusion"
+              "note": "Mutual exclusion",
+              "captionHi": "देखिए, शुरू से समझते हैं — Thread A acquires the lock. Thread B waits outside.",
+              "noteHi": "याद रखिए: Mutual exclusion"
             },
             {
               "caption": "A does read-add-write safely: count = 1. A releases the lock.",
@@ -5014,7 +5246,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": ""
+              "note": "",
+              "captionHi": "अब अगले step में क्या होता है? A does read-add-write safely: count = 1. A releases the lock.",
+              "noteHi": ""
             },
             {
               "caption": "B enters, reads 1, writes 2. Correct final count.",
@@ -5029,7 +5263,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Slower, but correct"
+              "note": "Slower, but correct",
+              "captionHi": "अब final step ध्यान से देखिए — B enters, reads 1, writes 2. Correct final count.",
+              "noteHi": "याद रखिए: Slower, but correct"
             }
           ]
         },
@@ -5055,12 +5291,14 @@
           ],
           "correctIndex": 1,
           "explanation": "IO-bound threads mostly wait, so more threads help; CPU-bound ≈ cores. Always bounded queue + rejection policy; never raw threads per request."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। Two cashiers share a notebook with today's total. Both read '100', both add their sale of 50 in their head, both write '150'. Real total should be 200. The notebook was visible to both (volatile) — the problem is the read-add-write was not atomic. One cashier at a time (lock), or a machine that adds atomically (AtomicInteger).",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: if two threads can touch it at once, ask 'is my operation one atomic step?' If not, lock it or make it atomic."
       },
       "step2": {
         "title": "ExecutorService & CompletableFuture",
         "body": "Never create raw threads per request — submit tasks to a bounded pool. CompletableFuture chains async steps (thenApply/thenCompose) with explicit error handling (exceptionally/handle). Map it to your work: calling Stripe without blocking a request thread, with timeout and fallback.",
-        "hinglish": "Hinglish: Har request par naya thread mat banao — bounded pool mein task submit karo."
+        "hinglish": "चलिए ExecutorService & CompletableFuture को आसान तरीके से समझते हैं। Har request par naya thread mat banao — bounded pool mein task submit karo. — detail में देखें: Never create raw threads per request — submit tasks to a bounded pool. CompletableFuture chains async steps (thenApply/thenCompose) with explicit error handling (exceptionally/handle). Map it to your work: calling Stripe without blocking a request thread, with timeout and fallback."
       },
       "typed": {
         "prompt": "Teach me: visibility vs atomicity, with count++ as your example, and two fixes.",
@@ -5102,7 +5340,10 @@
         "modelAnswer": "count++ is read-modify-write, not atomic. Two threads can read the same value and one update is lost. volatile gives visibility of writes but not atomicity. Fix with synchronized/ReentrantLock around the compound action, or AtomicInteger using CAS.",
         "altExample": "Different example — two people editing the same Google Doc line from old copies: both save, one edit disappears. Visibility was fine; atomicity was missing.",
         "retryPrompt": "Again: your teammate says 'just make count volatile'. Explain in 2 lines why that fails."
-      }
+      },
+      "useCaseEn": "Real-World Use Case: Preventing lost balance updates, race conditions, and thread-pool starvation when thousands of concurrent API requests hit your Java backend simultaneously.",
+      "useCaseHi": "Real-World Use Case: जब हज़ारों users एक साथ payment या inventory update करें, तो race condition और lost updates रोकने के लिए Java Concurrency, volatile, locks और thread pools समझना ज़रूरी है।",
+      "linkedDsa": []
     },
     {
       "id": "spring",
@@ -5113,7 +5354,7 @@
       "step1": {
         "title": "The one idea",
         "body": "A request hits DispatcherServlet, which finds your @RestController method, converts JSON to objects, calls your @Service, which uses a @Repository (Spring Data JPA) to talk to MySQL. Beans are created by the container and injected — constructor injection keeps dependencies explicit and testable. Auto-configuration creates sensible beans from what is on the classpath; you override with properties or your own beans.",
-        "hinglish": "Hinglish: Request controller se service, service se repository, repository se database — yahi flow hai."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। Request controller se service, service se repository, repository se database — yahi flow hai. — detail में देखें: A request hits DispatcherServlet, which finds your @RestController method, converts JSON to objects, calls your @Service, which uses a @Repository (Spring Data JPA) to talk to MySQL. Beans are created by the container and injected — constructor injection keeps dependencies explicit and testable. Auto-configuration creates sensible beans from what is on the classpath; you override with properties or your own beans."
       },
       "animation": {
         "title": "Animated: POST /payments request flow",
@@ -5134,7 +5375,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "",
-            "note": "Request enters"
+            "note": "Request enters",
+            "captionHi": "देखिए, शुरू से समझते हैं — Client भेजता है POST /payments with JSON + Idempotency-Key header.",
+            "noteHi": "याद रखिए: Request enters"
           },
           {
             "caption": "DispatcherServlet routes to PaymentController; JSON becomes a DTO; validation runs.",
@@ -5153,7 +5396,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Filters run before this (auth, logging)"
+            "note": "Filters run before this (auth, logging)",
+            "captionHi": "अब अगले step में क्या होता है? DispatcherServlet routes to PaymentController; JSON becomes a DTO; validation runs.",
+            "noteHi": "याद रखिए: Filters run before this (auth, logging)"
           },
           {
             "caption": "PaymentService applies business rules inside a transaction; calls Stripe.",
@@ -5173,7 +5418,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "@Transactional boundary here"
+            "note": "@Transactional boundary here",
+            "captionHi": "यहाँ एक important बात देखिए — PaymentService applies business rules inside a transaction; calls Stripe.",
+            "noteHi": "याद रखिए: @Transactional boundary here"
           },
           {
             "caption": "Repository saves via JPA; transaction commits; 201 response returns to client.",
@@ -5191,7 +5438,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Response travels back"
+            "note": "Response travels back",
+            "captionHi": "अब final step ध्यान से देखिए — Repository saves via JPA; transaction commits; 201 response return करता है to client.",
+            "noteHi": "याद रखिए: Response travels back"
           }
         ]
       },
@@ -5224,7 +5473,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": "Through the gate"
+              "note": "Through the gate",
+              "captionHi": "देखिए, शुरू से समझते हैं — External call → proxy intercepts → transaction begins → your method runs.",
+              "noteHi": "याद रखिए: Through the gate"
             },
             {
               "caption": "methodA calls this.methodB() (@Transactional) — direct internal call, proxy skipped.",
@@ -5240,7 +5491,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": "Inside the building"
+              "note": "Inside the building",
+              "captionHi": "अब अगले step में क्या होता है? methodA calls this.methodB() (@Transactional) — direct internal call, proxy skipped.",
+              "noteHi": "याद रखिए: Inside the building"
             },
             {
               "caption": "Fix: move methodB to another bean, or self-inject the proxy.",
@@ -5255,7 +5508,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Re-enter through the gate"
+              "note": "Re-enter through the gate",
+              "captionHi": "अब final step ध्यान से देखिए — Fix: move methodB to another bean, or self-inject the proxy.",
+              "noteHi": "याद रखिए: Re-enter through the gate"
             }
           ]
         },
@@ -5281,12 +5536,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Prove it by reading the SQL log: 1 + N queries. Fetch children in the same query or in batches."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। The proxy is a security guard at the building gate who logs you in (starts transaction) and out (commits). If you are already inside and walk to another room (same-class call), you never pass the guard — no log entry, no transaction. To be logged, exit and re-enter through the gate: call through another bean.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: @Transactional only works when the call comes from outside the bean, through the proxy."
       },
       "step2": {
         "title": "Bean lifecycle & scopes",
         "body": "Singleton by default: one bean instance for the app — so beans must be stateless or thread-safe. Lifecycle: instantiate → inject dependencies → @PostConstruct → serve → @PreDestroy. Prototype = new instance per lookup; request/session scopes exist in web apps.",
-        "hinglish": "Hinglish: Bean default singleton hota hai — isiliye usmein per-request state mat rakho."
+        "hinglish": "चलिए Bean lifecycle & scopes को आसान तरीके से समझते हैं। Bean default singleton hota hai — isiliye usmein per-request state mat rakho. — detail में देखें: Singleton by default: one bean instance for the app — so beans must be stateless or thread-safe. Lifecycle: instantiate → inject dependencies → @PostConstruct → serve → @PreDestroy. Prototype = new instance per lookup; request/session scopes exist in web apps."
       },
       "typed": {
         "prompt": "Teach me the request flow and the self-invocation trap in 4–5 lines.",
@@ -5326,7 +5583,10 @@
         "modelAnswer": "Request: DispatcherServlet → Controller (validation/DTO) → Service (business rules, @Transactional) → Repository/JPA → MySQL. @Transactional works via a proxy; calling a transactional method from the same class bypasses it. Fix by splitting beans or injecting the proxy.",
         "altExample": "Different example — a hotel concierge (proxy) books everything for guests who come to the desk. Staff inside phoning each other directly never reach the concierge's ledger.",
         "retryPrompt": "Again simply: why does this.methodB() not start a transaction?"
-      }
+      },
+      "useCaseEn": "Real-World Use Case: Every enterprise Java REST API uses Spring Boot DI, AOP proxies, and @Transactional — knowing how proxies work prevents silent transaction bugs in production.",
+      "useCaseHi": "Real-World Use Case: लगभग हर Java backend microservice Spring Boot पर चलती है। Spring का Proxy mechanism समझ आने से @Transactional और DI के सबसे tricky interview traps आसानी से solve होते हैं।",
+      "linkedDsa": []
     },
     {
       "id": "sql",
@@ -5337,7 +5597,7 @@
       "step1": {
         "title": "The one idea",
         "body": "An index is a B-tree: sorted keys with pointers, so lookup, range scan and ordering cost O(log n) instead of scanning every row. Composite index column order matters: equality columns first, then the range/order column — matching your WHERE and ORDER BY. A covering index contains every column the query needs, so MySQL never touches the table.",
-        "hinglish": "Hinglish: Index ek sorted B-tree hai — poori table scan karne ki jagah seedha sahi jagah."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। Index ek sorted B-tree hai — poori table scan karne ki jagah seedha sahi jagah. — detail में देखें: An index is a B-tree: sorted keys with pointers, so lookup, range scan and ordering cost O(log n) instead of scanning every row. Composite index column order matters: equality columns first, then the range/order column — matching your WHERE and ORDER BY. A covering index contains every column the query needs, so MySQL never touches the table."
       },
       "animation": {
         "title": "Animated: B-tree lookup for payment id 42",
@@ -5357,7 +5617,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "0:root",
-            "note": "Compare, choose child"
+            "note": "Compare, choose child",
+            "captionHi": "देखिए, शुरू से समझते हैं — Root node holds separator keys [30, 60]. 42 is between 30 and 60 — go to the middle child.",
+            "noteHi": "याद रखिए: Compare, choose child"
           },
           {
             "caption": "Leaf node [35, 42, 50] — 42 found, pointer leads to the row.",
@@ -5375,7 +5637,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Two hops for millions of rows"
+            "note": "Two hops for millions of rows",
+            "captionHi": "अब अगले step में क्या होता है? Leaf node [35, 42, 50] — 42 found, pointer leads to the row.",
+            "noteHi": "याद रखिए: Two hops for millions of rows"
           },
           {
             "caption": "Range query 35–50 reads neighbouring leaves in order — indexes love ranges.",
@@ -5391,7 +5655,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Sorted = range-friendly"
+            "note": "Sorted = range-friendly",
+            "captionHi": "यहाँ एक important बात देखिए — Range query 35–50 reads neighbouring leaves in order — indexes love ranges.",
+            "noteHi": "याद रखिए: Sorted = range-friendly"
           },
           {
             "caption": "Without an index: full table scan, row by row. EXPLAIN shows type=ALL.",
@@ -5411,7 +5677,9 @@
               2
             ],
             "pointers": "",
-            "note": "What you must avoid"
+            "note": "What you must avoid",
+            "captionHi": "अब final step ध्यान से देखिए — Without an index: full table scan, row by row. EXPLAIN shows type=ALL.",
+            "noteHi": "याद रखिए: What you must avoid"
           }
         ]
       },
@@ -5444,7 +5712,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": "Uncommitted change"
+              "note": "Uncommitted change",
+              "captionHi": "देखिए, शुरू से समझते हैं — Txn A updates balance 100 → 150, not yet committed.",
+              "noteHi": "याद रखिए: Uncommitted change"
             },
             {
               "caption": "Read Committed: B still sees 100 — never uncommitted data.",
@@ -5461,7 +5731,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "No dirty reads"
+              "note": "No dirty reads",
+              "captionHi": "अब अगले step में क्या होता है? Read Committed: B still sees 100 — never uncommitted data.",
+              "noteHi": "याद रखिए: No dirty reads"
             },
             {
               "caption": "A rolls back. B was never fooled. If B had read 150, that would be a dirty read.",
@@ -5477,7 +5749,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Why isolation exists"
+              "note": "Why isolation exists",
+              "captionHi": "अब final step ध्यान से देखिए — A rolls back. B was never fooled. If B had read 150, that would be a dirty read.",
+              "noteHi": "याद रखिए: Why isolation exists"
             }
           ]
         },
@@ -5503,12 +5777,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Every index must be maintained on INSERT/UPDATE. A boolean column on a tiny table gains nothing."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। A phone book is sorted by last name, then first name. Finding 'Sharma, Ankita' is instant. Finding everyone named Ankita (first name only) means scanning the whole book — leftmost-prefix rule. Composite indexes behave exactly like that phone book.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: index = sorted shortcut. Equality columns first, then range/order column."
       },
       "step2": {
         "title": "Locks & pagination",
         "body": "Optimistic locking (version column) for low contention; pessimistic SELECT … FOR UPDATE for hot rows like balances. Deadlocks come from inconsistent lock order — keep transactions short, retry on deadlock. Pagination: OFFSET scans and discards; keyset (cursor) pagination seeks directly and stays stable under inserts.",
-        "hinglish": "Hinglish: Hot row hai to lock karo, warna version column se optimistic locking kaafi hai."
+        "hinglish": "चलिए Locks & pagination को आसान तरीके से समझते हैं। Hot row hai to lock karo, warna version column se optimistic locking kaafi hai. — detail में देखें: Optimistic locking (version column) for low contention; pessimistic SELECT … FOR UPDATE for hot rows like balances. Deadlocks come from inconsistent lock order — keep transactions short, retry on deadlock. Pagination: OFFSET scans and discards; keyset (cursor) pagination seeks directly and stays stable under inserts."
       },
       "typed": {
         "prompt": "Teach me: design an index for 'latest failed payments of a customer' and name the isolation default.",
@@ -5547,7 +5823,10 @@
         "modelAnswer": "Index (customer_id, status, created_at): equality columns first, then ordering column, so rows come back sorted via B-tree range scan. MySQL/InnoDB default isolation is Repeatable Read.",
         "altExample": "Different example — a library sorted by section, then shelf, then book number: you walk straight to the right shelf instead of searching every aisle.",
         "retryPrompt": "Again: why does (created_at, customer_id) fail this query compared with (customer_id, status, created_at)?"
-      }
+      },
+      "useCaseEn": "Real-World Use Case: Turning a 4-second table scan into a 2-millisecond query using B-Tree composite indexes, avoiding deadlocks, and understanding ACID / MVCC isolation levels.",
+      "useCaseHi": "Real-World Use Case: 4 second की slow query को 2 millisecond में लाना हो, या concurrent transactions में deadlocks और dirty reads रोकने हों — B-Tree Index और ACID isolation हर backend round में पूछा जाता है।",
+      "linkedDsa": []
     },
     {
       "id": "payments",
@@ -5558,7 +5837,7 @@
       "step1": {
         "title": "The one idea",
         "body": "Networks fail after the server succeeds but before you hear back. Retrying a charge blindly can double-charge. An idempotency key fixes this: the client sends a unique key; the server stores key + request hash + response. A retry with the same key replays the stored response instead of charging again. Same key with a different body is rejected as a client bug.",
-        "hinglish": "Hinglish: Idempotency key matlab retry safe hai — doosri baar charge nahi hoga, purana jawab milega."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। Idempotency key matlab retry safe hai — doosri baar charge nahi hoga, purana jawab milega. — detail में देखें: Networks fail after the server succeeds but before you hear back. Retrying a charge blindly can double-charge. An idempotency key fixes this: the client sends a unique key; the server stores key + request hash + response. A retry with the same key replays the stored response instead of charging again. Same key with a different body is rejected as a client bug."
       },
       "animation": {
         "title": "Animated: idempotent payment retry",
@@ -5578,7 +5857,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "",
-            "note": "Unique key per operation"
+            "note": "Unique key per operation",
+            "captionHi": "देखिए, शुरू से समझते हैं — Client भेजता है POST /charge ₹500 with Idempotency-Key: abc-123.",
+            "noteHi": "याद रखिए: Unique key per operation"
           },
           {
             "caption": "Server charges via Stripe, stores {abc-123 → success, txn_9}. Response is lost in the network!",
@@ -5597,7 +5878,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Timeout ambiguity"
+            "note": "Timeout ambiguity",
+            "captionHi": "अब अगले step में क्या होता है? Server charges via Stripe, stores {abc-123 → success, txn_9}. Response is lost in the network!",
+            "noteHi": "याद रखिए: Timeout ambiguity"
           },
           {
             "caption": "Client retries with the SAME key abc-123. Server finds it — replays stored success.",
@@ -5615,7 +5898,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "No second charge"
+            "note": "No second charge",
+            "captionHi": "यहाँ एक important बात देखिए — Client फिर से retry करता है the SAME key abc-123. Server उसे तुरंत ढूंढ लेता है — replays stored success.",
+            "noteHi": "याद रखिए: No second charge"
           },
           {
             "caption": "Client receives txn_9. Exactly one charge, exactly-once effect. ✓",
@@ -5632,7 +5917,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "This is your home ground"
+            "note": "This is your home ground",
+            "captionHi": "अब final step ध्यान से देखिए — Client receives txn_9. Exactly one charge, exactly-once effect. ✓।",
+            "noteHi": "याद रखिए: This is your home ground"
           }
         ]
       },
@@ -5666,7 +5953,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": "Never trust unsigned events"
+              "note": "Never trust unsigned events",
+              "captionHi": "देखिए, शुरू से समझते हैं — Stripe sends payment.succeeded webhook. Your server verifies the signature first.",
+              "noteHi": "याद रखिए: Never trust unsigned events"
             },
             {
               "caption": "You return 200 fast and process async from a queue.",
@@ -5684,7 +5973,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Ack fast, process later"
+              "note": "Ack fast, process later",
+              "captionHi": "अब अगले step में क्या होता है? You return 200 fast and process async from a queue.",
+              "noteHi": "याद रखिए: Ack fast, process later"
             },
             {
               "caption": "Stripe retries: same event_1 arrives again. Dedupe by event ID — skip.",
@@ -5702,7 +5993,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "At-least-once is normal"
+              "note": "At-least-once is normal",
+              "captionHi": "यहाँ एक important बात देखिए — Stripe retries: same event_1 arrives again. Dedupe by event ID — skip.",
+              "noteHi": "याद रखिए: At-least-once is normal"
             },
             {
               "caption": "Events may arrive out of order — fetch current payment state instead of trusting sequence.",
@@ -5718,7 +6011,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Order is not guaranteed"
+              "note": "Order is not guaranteed",
+              "captionHi": "अब final step ध्यान से देखिए — Events may arrive out of order — fetch current payment state के बजाय trusting sequence.",
+              "noteHi": "याद रखिए: Order is not guaranteed"
             }
           ]
         },
@@ -5744,12 +6039,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Matching internal ledger against provider records surfaces silent money bugs that no single request reveals."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। You pay for a ticket, the printer jams, you are not sure if payment went through. You show the same booking reference (idempotency key). The clerk checks the register: 'Already paid, here is your ticket.' You are not charged again. If you show the same reference but ask for a different train, the clerk refuses — that reference belongs to another booking.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: every money operation gets a unique key; retries with that key return the first result, never a second charge."
       },
       "step2": {
         "title": "Money rules & exactly-once effect",
         "body": "Store money as integer minor units (paise/cents) plus currency — never float. Exactly-once delivery is impossible; exactly-once effect is achievable with dedupe tables, unique constraints and idempotent consumers. Outbox pattern: write state + event in one DB transaction, relay publishes — no lost or phantom events.",
-        "hinglish": "Hinglish: Paisa hamesha paise/cents mein integer rakho, float kabhi nahi."
+        "hinglish": "चलिए Money rules & exactly-once effect को आसान तरीके से समझते हैं। Paisa hamesha paise/cents mein integer rakho, float kabhi nahi. — detail में देखें: Store money as integer minor units (paise/cents) plus currency — never float. Exactly-once delivery is impossible; exactly-once effect is achievable with dedupe tables, unique constraints and idempotent consumers. Outbox pattern: write state + event in one DB transaction, relay publishes — no lost or phantom events."
       },
       "typed": {
         "prompt": "Teach me your payment safety story: idempotency, webhooks, and timeout handling — like a project deep-dive.",
@@ -5794,7 +6091,10 @@
         "modelAnswer": "Client sends an idempotency key; server stores key + request hash + response and replays on retry, rejecting same-key-different-body. Webhooks: verify signature, ack fast, dedupe by event ID, re-read state. On timeout, query status before re-charging. Money in integer minor units.",
         "altExample": "Different example — UPI apps show 'payment pending, do not pay again' for the same reason: unknown state must be resolved by checking, not by paying twice.",
         "retryPrompt": "Again, as your interview story: 'How did you prevent double charges?' Answer in 4 lines."
-      }
+      },
+      "useCaseEn": "Real-World Use Case: Guaranteeing a customer is never double-charged during flaky mobile networks, safely handling out-of-order webhooks, and reconciling ledgers reliably.",
+      "useCaseHi": "Real-World Use Case: खराब 4G network पर user दो बार Pay दबा दे, तो customer को double-charge होने से कैसे बचाएं? Idempotency keys, webhooks, और Transactional Outbox real fintech systems की जान हैं।",
+      "linkedDsa": []
     },
     {
       "id": "k8s",
@@ -5805,7 +6105,7 @@
       "step1": {
         "title": "The one idea",
         "body": "A Deployment declares 'run 3 replicas of this image'. Kubernetes continuously reconciles reality toward that declaration: a pod dies, a new one is created. A Service gives stable DNS and load-balances across the changing pods. Rolling updates replace pods gradually, gated by readiness probes.",
-        "hinglish": "Hinglish: Deployment bolta hai '3 copies chalao' — Kubernetes khud reality ko waisa banaye rakhta hai."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। Deployment bolta hai '3 copies chalao' — Kubernetes khud reality ko waisa banaye rakhta hai. — detail में देखें: A Deployment declares 'run 3 replicas of this image'. Kubernetes continuously reconciles reality toward that declaration: a pod dies, a new one is created. A Service gives stable DNS and load-balances across the changing pods. Rolling updates replace pods gradually, gated by readiness probes."
       },
       "animation": {
         "title": "Animated: pod dies, Kubernetes heals",
@@ -5829,7 +6129,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Desired state = 3"
+            "note": "Desired state = 3",
+            "captionHi": "देखिए, शुरू से समझते हैं — Deployment wants 3 replicas. Pods A, B, C serve traffic via the Service.",
+            "noteHi": "याद रखिए: Desired state = 3"
           },
           {
             "caption": "Pod B crashes. Service stops sending it traffic (readiness fails).",
@@ -5848,7 +6150,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Readiness gates traffic"
+            "note": "Readiness gates traffic",
+            "captionHi": "अब अगले step में क्या होता है? Pod B crashes. Service stops sending it traffic (readiness fails).",
+            "noteHi": "याद रखिए: Readiness gates traffic"
           },
           {
             "caption": "Controller notices 2 < 3 and creates Pod D.",
@@ -5867,7 +6171,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Reconciliation loop"
+            "note": "Reconciliation loop",
+            "captionHi": "यहाँ एक important बात देखिए — Controller notices 2 < 3 and creates Pod D.",
+            "noteHi": "याद रखिए: Reconciliation loop"
           },
           {
             "caption": "Pod D passes readiness, joins the Service. Back to 3 healthy replicas. ✓",
@@ -5886,7 +6192,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Self-healing"
+            "note": "Self-healing",
+            "captionHi": "अब final step ध्यान से देखिए — Pod D passes readiness, joins the Service. Back to 3 healthy replicas. ✓।",
+            "noteHi": "याद रखिए: Self-healing"
           }
         ]
       },
@@ -5921,7 +6229,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": "Zero-downtime goal"
+              "note": "Zero-downtime goal",
+              "captionHi": "देखिए, शुरू से समझते हैं — 3 pods on v1. Deployment updated to v2 image.",
+              "noteHi": "याद रखिए: Zero-downtime goal"
             },
             {
               "caption": "One v2 pod starts; old pod removed only after v2 is ready.",
@@ -5939,7 +6249,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Gradual replacement"
+              "note": "Gradual replacement",
+              "captionHi": "अब अगले step में क्या होता है? One v2 pod starts; old pod removed only after v2 is ready.",
+              "noteHi": "याद रखिए: Gradual replacement"
             },
             {
               "caption": "Repeat: v2, v2, v1 → then all v2. Traffic never stopped.",
@@ -5956,7 +6268,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Rollback = previous ReplicaSet"
+              "note": "Rollback = previous ReplicaSet",
+              "captionHi": "अब final step ध्यान से देखिए — Repeat: v2, v2, v1 → then all v2. Traffic never stopped.",
+              "noteHi": "याद रखिए: Rollback = previous ReplicaSet"
             }
           ]
         },
@@ -5982,12 +6296,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Base64 is encoding, not encryption. Real protection: RBAC, encryption at rest, external vaults."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। The manager wants 3 waiters on the floor. One goes home sick: the host stops seating guests in his section (readiness), the manager calls a replacement (controller), and when the new waiter is ready he takes tables. If a waiter is frozen and unresponsive, the manager sends him home and replaces him — that is the liveness probe.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: declare the desired state; Kubernetes keeps fixing reality to match it."
       },
       "step2": {
         "title": "CI/CD pipeline you actually ran",
         "body": "Draw your Azure DevOps pipeline: trigger on merge → build → unit tests → Docker image → deploy to AKS with rolling update → health checks → rollback path. Feature flags decouple deploy from release. Interviewers love a pipeline you personally operated.",
-        "hinglish": "Hinglish: Apni asli pipeline draw karke samjhao — wahi sabse strong jawab hota hai."
+        "hinglish": "चलिए CI/CD pipeline you actually ran को आसान तरीके से समझते हैं। Apni asli pipeline draw karke samjhao — wahi sabse strong jawab hota hai. — detail में देखें: Draw your Azure DevOps pipeline: trigger on merge → build → unit tests → Docker image → deploy to AKS with rolling update → health checks → rollback path. Feature flags decouple deploy from release. Interviewers love a pipeline you personally operated."
       },
       "typed": {
         "prompt": "Teach me: Deployment, Service, readiness vs liveness — 4 lines.",
@@ -6026,7 +6342,10 @@
         "modelAnswer": "A Deployment maintains the declared number of pod replicas and performs rolling updates. A Service provides stable DNS and load-balances across healthy pods. Readiness probe failure removes the pod from traffic; liveness failure restarts it.",
         "altExample": "Different example — a call centre: the supervisor keeps 10 agents logged in (Deployment), calls route only to ready agents (Service + readiness), and a frozen agent is logged out and replaced (liveness).",
         "retryPrompt": "Again: a pod is alive but still loading cache. Which probe keeps traffic away, and which must NOT kill it?"
-      }
+      },
+      "useCaseEn": "Real-World Use Case: Deploying zero-downtime Spring Boot releases on Kubernetes with readiness/liveness probes, rolling updates, and autoscaling without dropping live requests.",
+      "useCaseHi": "Real-World Use Case: Production में zero-downtime deployment के लिए Kubernetes Pods, Readiness/Liveness probes और autoscaling कैसे काम करते हैं — यही DevOps और backend interviews में test होता है।",
+      "linkedDsa": []
     },
     {
       "id": "scale",
@@ -6037,7 +6356,7 @@
       "step1": {
         "title": "The one idea",
         "body": "Cache-aside: read cache first; on miss, read DB and populate cache with a TTL. A load balancer spreads requests across stateless app servers so you can add more machines. A message queue decouples producers from consumers: work waits safely in line, consumers process at their own pace, spikes are absorbed.",
-        "hinglish": "Hinglish: Cache se fast jawab, load balancer se bheed baanto, queue se kaam line mein rakho."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। Cache se fast jawab, load balancer se bheed baanto, queue se kaam line mein rakho. — detail में देखें: Cache-aside: read cache first; on miss, read DB and populate cache with a TTL. A load balancer spreads requests across stateless app servers so you can add more machines. A message queue decouples producers from consumers: work waits safely in line, consumers process at their own pace, spikes are absorbed."
       },
       "animation": {
         "title": "Animated: cache-aside read",
@@ -6057,7 +6376,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "",
-            "note": "Cache first"
+            "note": "Cache first",
+            "captionHi": "देखिए, शुरू से समझते हैं — Request for product 42. पहले Redis cache check करते हैं — cache miss हो गया.",
+            "noteHi": "याद रखिए: Cache first"
           },
           {
             "caption": "Read from MySQL (slow, ~50ms).",
@@ -6075,7 +6396,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "DB is source of truth"
+            "note": "DB is source of truth",
+            "captionHi": "अब अगले step में क्या होता है? Read from MySQL (slow, ~50ms).",
+            "noteHi": "याद रखिए: DB is source of truth"
           },
           {
             "caption": "Store in Redis with TTL 5 minutes. Return to user.",
@@ -6093,7 +6416,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Populate on miss"
+            "note": "Populate on miss",
+            "captionHi": "यहाँ एक important बात देखिए — Store in Redis with TTL 5 minutes. यहाँ return करेंगे to user.",
+            "noteHi": "याद रखिए: Populate on miss"
           },
           {
             "caption": "Next 1000 requests: cache HIT (~1ms). DB rests. TTL bounds staleness.",
@@ -6110,7 +6435,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Stampede risk at expiry"
+            "note": "Stampede risk at expiry",
+            "captionHi": "अब final step ध्यान से देखिए — Next 1000 requests: cache cache hit मिल गया (~1ms). DB rests. TTL bounds staleness.",
+            "noteHi": "याद रखिए: Stampede risk at expiry"
           }
         ]
       },
@@ -6148,7 +6475,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Stateless servers scale out"
+              "note": "Stateless servers scale out",
+              "captionHi": "देखिए, शुरू से समझते हैं — Traffic spike: 1000 requests arrive. Load balancer spreads across 3 app servers.",
+              "noteHi": "याद रखिए: Stateless servers scale out"
             },
             {
               "caption": "Payment jobs go to a queue instead of blocking requests.",
@@ -6164,7 +6493,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": "Decouple and absorb"
+              "note": "Decouple and absorb",
+              "captionHi": "अब अगले step में क्या होता है? Payment jobs go to a queue के बजाय blocking requests.",
+              "noteHi": "याद रखिए: Decouple and absorb"
             },
             {
               "caption": "Workers process at safe speed; queue drains gradually. No request lost.",
@@ -6181,7 +6512,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "At-least-once: make consumers idempotent"
+              "note": "At-least-once: make consumers idempotent",
+              "captionHi": "अब final step ध्यान से देखिए — Workers process at safe speed; queue drains gradually. No request lost.",
+              "noteHi": "याद रखिए: At-least-once: make consumers idempotent"
             }
           ]
         },
@@ -6207,12 +6540,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Duplicates are guaranteed eventually. Dedupe by message ID / unique constraints — same lesson as webhooks."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। A chai stall keeps a flask of ready chai (cache). Most customers get served instantly. When the flask empties at peak hour, 50 people suddenly wait while one pot brews (stampede) — unless the owner refills early or one person brews while others wait politely (lock). TTL is 'chai older than 30 minutes gets thrown'.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: cache = flask of ready chai, load balancer = host seating guests, queue = token line."
       },
       "step2": {
         "title": "CAP in plain words",
         "body": "During a network partition, choose consistency or availability. No partition: you can have both. Payments usually choose consistency for balances (never show wrong money) and availability for reads like product pages. Naming the trade-off per feature is the senior move.",
-        "hinglish": "Hinglish: Network toot jaye to ya sahi data, ya hamesha available — dono ek saath nahi."
+        "hinglish": "चलिए CAP in plain words को आसान तरीके से समझते हैं। Network toot jaye to ya sahi data, ya hamesha available — dono ek saath nahi. — detail में देखें: During a network partition, choose consistency or availability. No partition: you can have both. Payments usually choose consistency for balances (never show wrong money) and availability for reads like product pages. Naming the trade-off per feature is the senior move."
       },
       "typed": {
         "prompt": "Teach me cache-aside + one failure mode and its fix.",
@@ -6254,7 +6589,10 @@
         "modelAnswer": "Cache-aside: read cache; on miss read DB and populate cache with TTL. Failure: hot key expires and many requests stampede the DB. Fix with a refill lock, jittered TTLs, or early refresh.",
         "altExample": "Different example — a library front desk keeps popular books; when the last copy is taken at exam time, everyone queues at the stacks unless the desk pre-orders more copies.",
         "retryPrompt": "Again: walk through one cache miss and one stampede, with the fix."
-      }
+      },
+      "useCaseEn": "Real-World Use Case: Protecting your database at 100k QPS using Redis Cache-Aside, Token Bucket rate limiters, circuit breakers, and Kafka async queues.",
+      "useCaseHi": "Real-World Use Case: जब traffic अचानक 10 गुना बढ़ जाए, तो Redis caching, rate limiting, circuit breakers और async queues ही आपके database को crash होने से बचाते हैं।",
+      "linkedDsa": []
     },
     {
       "id": "design",
@@ -6265,7 +6603,7 @@
       "step1": {
         "title": "The one idea — the 6 steps",
         "body": "Clarify (5 min): scope, users, consistency, latency. Estimate (3): requests/sec, storage. API + data model (7). High-level design (10): walk one request through. Deep dive (15): bottleneck, failures, idempotency. Wrap up (5): trade-offs. Golden line: 'Let me clarify scope first.' Never add Kafka/sharding before naming the problem they solve.",
-        "hinglish": "Hinglish: Pehle scope clear karo, phir design. Bina problem ke Kafka mat ghusao."
+        "hinglish": "चलिए The one idea — the 6 steps को आसान तरीके से समझते हैं। Pehle scope clear karo, phir design. Bina problem ke Kafka mat ghusao. — detail में देखें: Clarify (5 min): scope, users, consistency, latency. Estimate (3): requests/sec, storage. API + data model (7). High-level design (10): walk one request through. Deep dive (15): bottleneck, failures, idempotency. Wrap up (5): trade-offs. Golden line: 'Let me clarify scope first.' Never add Kafka/sharding before naming the problem they solve."
       },
       "animation": {
         "title": "Animated: payment system request flow",
@@ -6287,7 +6625,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "",
-            "note": "Stateless service tier"
+            "note": "Stateless service tier",
+            "captionHi": "देखिए, शुरू से समझते हैं — Client → API Gateway (auth, rate limit) → Payment Service.",
+            "noteHi": "याद रखिए: Stateless service tier"
           },
           {
             "caption": "Service checks idempotency key in DB; new key → create payment PENDING.",
@@ -6306,7 +6646,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Key stored first"
+            "note": "Key stored first",
+            "captionHi": "अब अगले step में क्या होता है? Service checks idempotency key in DB; new key → create payment PENDING.",
+            "noteHi": "याद रखिए: Key stored first"
           },
           {
             "caption": "Call Stripe; on success update DB to SUCCEEDED + write outbox event in same txn.",
@@ -6324,7 +6666,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "",
-            "note": "Atomic state + event"
+            "note": "Atomic state + event",
+            "captionHi": "यहाँ एक important बात देखिए — Call Stripe; on success update DB to SUCCEEDED + write outbox event in same txn.",
+            "noteHi": "याद रखिए: Atomic state + event"
           },
           {
             "caption": "Relay publishes event; webhook worker notifies merchant with retries + dedupe.",
@@ -6342,7 +6686,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Async where possible"
+            "note": "Async where possible",
+            "captionHi": "अब final step ध्यान से देखिए — Relay publishes event; webhook worker notifies merchant with retries + dedupe.",
+            "noteHi": "याद रखिए: Async where possible"
           }
         ]
       },
@@ -6377,7 +6723,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": "Write path is light"
+              "note": "Write path is light",
+              "captionHi": "देखिए, शुरू से समझते हैं — POST /shorten {longUrl} → generate code (base62 of ID), store mapping.",
+              "noteHi": "याद रखिए: Write path is light"
             },
             {
               "caption": "GET /abc123 → look up code. Cache hot links in Redis.",
@@ -6393,7 +6741,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": "Read-heavy: cache it"
+              "note": "Read-heavy: cache it",
+              "captionHi": "अब अगले step में क्या होता है? GET /abc123 → look up code. Cache hot links in Redis.",
+              "noteHi": "याद रखिए: Read-heavy: cache it"
             },
             {
               "caption": "Return 302 redirect to long URL. Count clicks async via queue.",
@@ -6411,7 +6761,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "302 vs 301: analytics vs caching"
+              "note": "302 vs 301: analytics vs caching",
+              "captionHi": "यहाँ एक important बात देखिए — यहाँ return करेंगे 302 redirect to long URL. Count clicks async via queue.",
+              "noteHi": "याद रखिए: 302 vs 301: analytics vs caching"
             },
             {
               "caption": "Trade-off stated: cache staleness vs DB load; codes unguessable if private links matter.",
@@ -6427,7 +6779,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Name trade-offs out loud"
+              "note": "Name trade-offs out loud",
+              "captionHi": "अब final step ध्यान से देखिए — Trade-off stated: cache staleness vs DB load; codes unguessable if private links matter.",
+              "noteHi": "याद रखिए: Name trade-offs out loud"
             }
           ]
         },
@@ -6453,12 +6807,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Sharding costs cross-shard queries and transactions. Exhaust simpler scaling first; shard on a key matching access patterns."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। Before buying ovens, ask: how many guests, veg or non-veg, how fast must food arrive? A dhaba for 20 and a wedding hall for 2000 need different kitchens. System design is the same: covers (scale) and menu (features) first, equipment (Kafka, sharding) last.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: clarify → estimate → API/data → diagram → deep dive → trade-offs. Six steps, every time."
       },
       "step2": {
         "title": "Your home-ground deep dives",
         "body": "For payment design, deep-dive where you are strongest: idempotency keys, webhook reliability, reconciliation, retry with backoff + jitter, timeout ambiguity, money in minor units. Interviewers probe until they find the edge of real involvement — honest depth wins.",
-        "hinglish": "Hinglish: Deep dive wahi karo jahan tumhara asli experience hai — payments."
+        "hinglish": "चलिए Your home-ground deep dives को आसान तरीके से समझते हैं। Deep dive wahi karo jahan tumhara asli experience hai — payments. — detail में देखें: For payment design, deep-dive where you are strongest: idempotency keys, webhook reliability, reconciliation, retry with backoff + jitter, timeout ambiguity, money in minor units. Interviewers probe until they find the edge of real involvement — honest depth wins."
       },
       "typed": {
         "prompt": "Teach me the 6-step framework and your payment deep-dive topics.",
@@ -6506,7 +6862,10 @@
         "modelAnswer": "Clarify scope/consistency/latency → estimate scale → API + data model → high-level design walking one request → deep dive (for payments: idempotency, webhooks, reconciliation, retries) → wrap up with trade-offs.",
         "altExample": "Different example — planning a wedding: guest count and budget first (clarify/estimate), venue and menu (API/data), day flow (high-level), rain plan (deep dive), compromises (trade-offs).",
         "retryPrompt": "Again: list the 6 steps in order, one line each."
-      }
+      },
+      "useCaseEn": "Why Learn System design: payment system in 45 minutes? Interviewers test this directly to verify you can reason about real production backend systems under load.",
+      "useCaseHi": "क्यों सीखें System design: payment system in 45 minutes? Interviews में यह directly test किया जाता है ताकि पता चले आप real production systems कैसे design और debug करते हैं।",
+      "linkedDsa": []
     },
     {
       "id": "behavioral",
@@ -6517,7 +6876,7 @@
       "step1": {
         "title": "The one idea",
         "body": "STAR: Situation (2 lines), Task (your responsibility), Action (what YOU did — say 'I', step by step), Result (a number plus a lesson). 2–2.5 minutes total. Follow-up proofing for every story: your exact role? alternatives rejected? data that decided it? what would you do differently? Never invent a story — follow-ups expose it.",
-        "hinglish": "Hinglish: Situation chhoti, Action mein 'I' bolo, Result mein number lao."
+        "hinglish": "चलिए The one idea को आसान तरीके से समझते हैं। Situation chhoti, Action mein 'I' bolo, Result mein number lao. — detail में देखें: STAR: Situation (2 lines), Task (your responsibility), Action (what YOU did — say 'I', step by step), Result (a number plus a lesson). 2–2.5 minutes total. Follow-up proofing for every story: your exact role? alternatives rejected? data that decided it? what would you do differently? Never invent a story — follow-ups expose it."
       },
       "animation": {
         "title": "Animated: STAR structure of one story",
@@ -6537,7 +6896,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "",
-            "note": "Set the scene fast"
+            "note": "Set the scene fast",
+            "captionHi": "देखिए, शुरू से समझते हैं — S — Situation (2 lines): 'Payment webhooks were failing silently in production.'।",
+            "noteHi": "याद रखिए: Set the scene fast"
           },
           {
             "caption": "T — Task: 'I owned webhook reliability for our Stripe integration.'",
@@ -6555,7 +6916,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Your responsibility"
+            "note": "Your responsibility",
+            "captionHi": "अब अगले step में क्या होता है? T — Task: 'I owned webhook reliability for our Stripe integration.'।",
+            "noteHi": "याद रखिए: Your responsibility"
           },
           {
             "caption": "A — Action: 'I added signature verification, dedupe by event ID, retry queue and alerts.'",
@@ -6574,7 +6937,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Say 'I', step by step"
+            "note": "Say 'I', step by step",
+            "captionHi": "यहाँ एक important बात देखिए — A — Action: 'I added signature verification, dedupe by event ID, retry queue and alerts.'।",
+            "noteHi": "याद रखिए: Say 'I', step by step"
           },
           {
             "caption": "R — Result: 'Failed webhooks dropped to near zero; reconciliation breaks fell; I learned to alert on symptoms.'",
@@ -6590,7 +6955,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Number + lesson closes it"
+            "note": "Number + lesson closes it",
+            "captionHi": "अब final step ध्यान से देखिए — R — Result: 'Failed webhooks dropped to near zero; reconciliation breaks fell; I learned to alert on symptoms.'।",
+            "noteHi": "याद रखिए: Number + lesson closes it"
           }
         ]
       },
@@ -6624,7 +6991,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": "Who you are now"
+              "note": "Who you are now",
+              "captionHi": "देखिए, शुरू से समझते हैं — 0–20s: 'Backend engineer, ~3 years at Lloyds Technology Centre, Java + Spring Boot.'।",
+              "noteHi": "याद रखिए: Who you are now"
             },
             {
               "caption": "20–60s: Stripe payments work — idempotency, webhooks, reliability. Your exact role.",
@@ -6642,7 +7011,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Strongest proof"
+              "note": "Strongest proof",
+              "captionHi": "अब अगले step में क्या होता है? 20–60s: Stripe payments work — idempotency, webhooks, reliability. Your exact role.",
+              "noteHi": "याद रखिए: Strongest proof"
             },
             {
               "caption": "60–75s: one measurable result or lesson.",
@@ -6661,7 +7032,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Number or lesson"
+              "note": "Number or lesson",
+              "captionHi": "यहाँ एक important बात देखिए — 60–75s: one measurable result or lesson.",
+              "noteHi": "याद रखिए: Number or lesson"
             },
             {
               "caption": "75–90s: why this company/role, why now. Then stop and smile.",
@@ -6677,7 +7050,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "End cleanly"
+              "note": "End cleanly",
+              "captionHi": "अब final step ध्यान से देखिए — 75–90s: why this company/role, why now. Then stop and smile.",
+              "noteHi": "याद रखिए: End cleanly"
             }
           ]
         },
@@ -6703,12 +7078,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Honest, bounded, and already being fixed — with proof."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। A trailer is not the whole movie. It shows the hero (you), the biggest scene (your payments project), the stakes (result/impact), and why you want this sequel (this company). Ninety seconds, no childhood flashback.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: problem, my job, what I did, what changed. Two and a half minutes."
       },
       "step2": {
         "title": "Your 8-story bank",
         "body": "Hardest technical problem · production issue you owned · disagreement · deadline pressure · a mistake and what changed · improving performance/reliability · learning AKS quickly · helping a teammate. Plus 4 questions to ask them. Tick stories in the Question bank only after a clean spoken run.",
-        "hinglish": "Hinglish: 8 stories taiyaar rakho, har ek 2.5 minute ke andar, bol-bol kar practice karo."
+        "hinglish": "चलिए Your 8-story bank को आसान तरीके से समझते हैं। 8 stories taiyaar rakho, har ek 2.5 minute ke andar, bol-bol kar practice karo. — detail में देखें: Hardest technical problem · production issue you owned · disagreement · deadline pressure · a mistake and what changed · improving performance/reliability · learning AKS quickly · helping a teammate. Plus 4 questions to ask them. Tick stories in the Question bank only after a clean spoken run."
       },
       "typed": {
         "prompt": "Teach me STAR and draft your pitch opening line (role, stack, strongest project).",
@@ -6751,7 +7128,10 @@
         "modelAnswer": "Situation in 2 lines, Task = my responsibility, Action = what I did step by step, Result = measurable outcome plus lesson. Pitch: backend Java engineer, Spring Boot + Stripe payments at Lloyds, now targeting US backend roles.",
         "altExample": "Different example — telling a friend about a match: score situation, your role, your best shots, final result. Nobody wants ball-by-ball from toss to trophy.",
         "retryPrompt": "Again: write your 4 STAR lines for the webhook/production story, one line each."
-      }
+      },
+      "useCaseEn": "Why Learn Behavioral: STAR stories & your pitch? Interviewers test this directly to verify you can reason about real production backend systems under load.",
+      "useCaseHi": "क्यों सीखें Behavioral: STAR stories & your pitch? Interviews में यह directly test किया जाता है ताकि पता चले आप real production systems कैसे design और debug करते हैं।",
+      "linkedDsa": []
     },
     {
       "id": "lld",
@@ -6762,7 +7142,7 @@
       "step1": {
         "title": "Clean OOP Over Giant If-Else Chains",
         "body": "LLD rounds test extensibility, not frameworks. Replace giant if-else blocks with Strategy (swappable behaviors like Stripe vs PayPal or TokenBucket vs SlidingWindow), create objects cleanly via Factory, build complex immutable requests via Builder, and use Observer for event notifications. Always program to interfaces and keep dependencies injected.",
-        "hinglish": "Hinglish: Giant if-else hatao — Strategy se behavior swap karo, Factory se object banao, Builder se clean immutable objects!"
+        "hinglish": "चलिए Clean OOP Over Giant If-Else Chains को आसान तरीके से समझते हैं। Giant if-else hatao — Strategy se behavior swap karo, Factory se object banao, Builder se clean immutable objects! — detail में देखें: LLD rounds test extensibility, not frameworks. Replace giant if-else blocks with Strategy (swappable behaviors like Stripe vs PayPal or TokenBucket vs SlidingWindow), create objects cleanly via Factory, build complex immutable requests via Builder, and use Observer for event notifications. Always program to interfaces and keep dependencies injected."
       },
       "animation": {
         "title": "Animated: Extensible Payment Gateway LLD (Factory + Strategy)",
@@ -6782,7 +7162,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "0:Immutable",
-            "note": "No telescoping constructors"
+            "note": "No telescoping constructors",
+            "captionHi": "देखिए, शुरू से समझते हैं — PaymentService receives a PaymentRequest built cleanly via Builder (immutable, validated).",
+            "noteHi": "याद रखिए: No telescoping constructors"
           },
           {
             "caption": "PaymentService asks GatewayFactory for the provider — zero new StripeGateway() hardcoding!",
@@ -6801,7 +7183,9 @@
             ],
             "dimmed": [],
             "pointers": "2:Pick impl",
-            "note": "Open/Closed Principle ✓"
+            "note": "Open/Closed Principle ✓",
+            "captionHi": "अब अगले step में क्या होता है? PaymentService asks GatewayFactory for the provider — zero new StripeGateway() hardcoding!",
+            "noteHi": "याद रखिए: Open/Closed Principle ✓"
           },
           {
             "caption": "GatewayFactory returns StripeStrategy or PayPalStrategy implementing one PaymentStrategy interface.",
@@ -6821,7 +7205,9 @@
             ],
             "dimmed": [],
             "pointers": "3:Swappable",
-            "note": "Add ApplePay without editing Service!"
+            "note": "Add ApplePay without editing Service!",
+            "captionHi": "यहाँ एक important बात देखिए — GatewayFactory return करता है StripeStrategy or PayPalStrategy implementing one PaymentStrategy interface.",
+            "noteHi": "याद रखिए: Add ApplePay without editing Service!"
           },
           {
             "caption": "After charge succeeds, Observer/EventPublisher notifies Receipt & Analytics listeners cleanly.",
@@ -6841,7 +7227,9 @@
             ],
             "dimmed": [],
             "pointers": "",
-            "note": "Decoupled side effects!"
+            "note": "Decoupled side effects!",
+            "captionHi": "अब final step ध्यान से देखिए — After charge succeeds, Observer/EventPublisher notifies Receipt & Analytics listeners cleanly.",
+            "noteHi": "याद रखिए: Decoupled side effects!"
           }
         ]
       },
@@ -6875,7 +7263,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": "Lookup by route"
+              "note": "Lookup by route",
+              "captionHi": "देखिए, शुरू से समझते हैं — API Gateway receives request for /v1/payments and looks up endpoint policy.",
+              "noteHi": "याद रखिए: Lookup by route"
             },
             {
               "caption": "PolicyRegistry resolves SlidingWindowStrategy for /payments without changing Gateway code.",
@@ -6893,7 +7283,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Clean Strategy swap!"
+              "note": "Clean Strategy swap!",
+              "captionHi": "अब अगले step में क्या होता है? PolicyRegistry resolves SlidingWindowStrategy for /payments without changing Gateway code.",
+              "noteHi": "याद रखिए: Clean Strategy swap!"
             },
             {
               "caption": "Need TokenBucket for /search? Just register TokenBucketStrategy — zero if-else bloat!",
@@ -6911,7 +7303,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "Open for extension, closed for modification"
+              "note": "Open for extension, closed for modification",
+              "captionHi": "अब final step ध्यान से देखिए — Need TokenBucket for /search? Just register TokenBucketStrategy — zero if-else bloat!",
+              "noteHi": "याद रखिए: Open for extension, closed for modification"
             }
           ]
         },
@@ -6937,12 +7331,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Without volatile, JVM/CPU can reorder object allocation & constructor calls, exposing a partially initialized reference."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। Imagine designing a Rate Limiter that supports Token Bucket for public APIs and Sliding Window Log for payment endpoints. One RateLimiter interface with two Strategy implementations lets you swap policies per endpoint via config!",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: Strategy swaps algorithms, Factory creates the right one, Builder builds complex objects, Observer broadcasts events."
       },
       "step2": {
         "title": "5-Step Machine Coding / LLD Interview Framework",
         "body": "In any 45-minute LLD round (Parking Lot, Rate Limiter, Splitwise, Notification Engine): 1) Clarify requirements & concurrency (5m) 2) Identify core Entities & Relationships (5m) 3) Define clean Interfaces + Patterns (Strategy/Factory) (10m) 4) Code core happy path + thread-safety (ConcurrentHashMap/locks) (20m) 5) Walk through edge cases & extensibility (5m).",
-        "hinglish": "Hinglish: LLD mein seedha class mat likho — pehle entities, interfaces, concurrency (ConcurrentHashMap), phir clean extensible code!"
+        "hinglish": "चलिए 5-Step Machine Coding / LLD Interview Framework को आसान तरीके से समझते हैं। LLD mein seedha class mat likho — pehle entities, interfaces, concurrency (ConcurrentHashMap), phir clean extensible code! — detail में देखें: In any 45-minute LLD round (Parking Lot, Rate Limiter, Splitwise, Notification Engine): 1) Clarify requirements & concurrency (5m) 2) Identify core Entities & Relationships (5m) 3) Define clean Interfaces + Patterns (Strategy/Factory) (10m) 4) Code core happy path + thread-safety (ConcurrentHashMap/locks) (20m) 5) Walk through edge cases & extensibility (5m)."
       },
       "typed": {
         "prompt": "Explain Strategy, Factory, and Builder patterns using a backend Java example, plus how you make a Singleton thread-safe.",
@@ -6987,7 +7383,10 @@
         "modelAnswer": "Strategy puts interchangeable algorithms (e.g., Stripe vs PayPal or rate-limit policies) behind an interface to kill if-else chains. Factory centralizes which implementation to instantiate. Builder cleanly creates complex immutable request objects. For thread-safe Singleton, use an Enum or static holder (or volatile double-checked locking).",
         "altExample": "Think of a travel booking app: Builder assembles your trip options, Factory picks Flight vs Train booking engine, Strategy calculates dynamic pricing, Observer emails your itinerary.",
         "retryPrompt": "Again in 4 short lines: name Strategy, Factory, Builder, and thread-safe Singleton with one concrete use each."
-      }
+      },
+      "useCaseEn": "Real-World Use Case: Designing clean, extensible Java classes for a Parking Lot, Rate Limiter, or Notification Engine using SOLID principles and Strategy/Factory patterns.",
+      "useCaseHi": "Real-World Use Case: Machine coding और LLD rounds में Parking Lot या Notification System को clean, maintainable Java classes और SOLID patterns से design करना सिखाता है।",
+      "linkedDsa": []
     },
     {
       "id": "java21",
@@ -6998,7 +7397,7 @@
       "step1": {
         "title": "Java 21 Virtual Threads + Modern Language Features",
         "body": "Java 17/21 transformed backend Java: Records remove DTO boilerplate (immutable data carriers), Sealed classes restrict inheritance for exhaustive switch pattern matching, and Java 21 Virtual Threads (Project Loom) let you run millions of lightweight IO-bound tasks without blocking OS carrier threads — blocking IO unmounts automatically!",
-        "hinglish": "Hinglish: Java 21 ke Virtual Threads game-changer hain — IO wait pe OS thread block nahi hota, JVM usko unmount karke dusre task ko chala deta hai!"
+        "hinglish": "चलिए Java 21 Virtual Threads + Modern Language Features को आसान तरीके से समझते हैं। Java 21 ke Virtual Threads game-changer hain — IO wait pe OS thread block nahi hota, JVM usko unmount karke dusre task ko chala deta hai! — detail में देखें: Java 17/21 transformed backend Java: Records remove DTO boilerplate (immutable data carriers), Sealed classes restrict inheritance for exhaustive switch pattern matching, and Java 21 Virtual Threads (Project Loom) let you run millions of lightweight IO-bound tasks without blocking OS carrier threads — blocking IO unmounts automatically!"
       },
       "animation": {
         "title": "Animated: Platform Threads vs Java 21 Virtual Threads on IO Wait",
@@ -7018,7 +7417,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "2:Wasted!",
-            "note": "Pool exhausts under high IO"
+            "note": "Pool exhausts under high IO",
+            "captionHi": "देखिए, शुरू से समझते हैं — Old Platform Thread: 1 Java thread = 1 heavy OS thread (~1 MB stack). Waiting on DB/API wastes the OS thread!",
+            "noteHi": "याद रखिए: Pool exhausts under high IO"
           },
           {
             "caption": "Java 21 Virtual Thread: tiny heap-allocated stack (~few KB), mounted onto a small carrier thread pool.",
@@ -7035,7 +7436,9 @@
             ],
             "dimmed": [],
             "pointers": "1:Lightweight!",
-            "note": "Cheap to spawn per request"
+            "note": "Cheap to spawn per request",
+            "captionHi": "अब अगले step में क्या होता है? Java 21 Virtual Thread: tiny heap-allocated stack (~few KB), mounted onto a small carrier thread pool.",
+            "noteHi": "याद रखिए: Cheap to spawn per request"
           },
           {
             "caption": "When a Virtual Thread calls DB/HTTP, JVM UNMOUNTS it from the carrier — carrier immediately runs another virtual thread!",
@@ -7053,7 +7456,9 @@
               0
             ],
             "pointers": "1:Zero waste!",
-            "note": "High throughput without WebFlux complexity"
+            "note": "High throughput without WebFlux complexity",
+            "captionHi": "यहाँ एक important बात देखिए — When a Virtual Thread calls DB/HTTP, JVM UNMOUNTS it from the carrier — carrier immediately runs another virtual thread!",
+            "noteHi": "याद रखिए: High throughput without WebFlux complexity"
           },
           {
             "caption": "Watch out: synchronized blocks (pre-Java 24) or native calls can PIN a virtual thread to its carrier — prefer ReentrantLock!",
@@ -7070,7 +7475,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "",
-            "note": "Classic senior Java 21 follow-up!"
+            "note": "Classic senior Java 21 follow-up!",
+            "captionHi": "अब final step ध्यान से देखिए — Watch out: synchronized blocks (pre-Java 24) or native calls can PIN a virtual thread to its carrier — prefer ReentrantLock!",
+            "noteHi": "याद रखिए: Classic senior Java 21 follow-up!"
           }
         ]
       },
@@ -7105,7 +7512,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "",
-              "note": "Don't blindly bump RAM first"
+              "note": "Don't blindly bump RAM first",
+              "captionHi": "देखिए, शुरू से समझते हैं — Step 1: Confirm OOM type (Java heap space vs Metaspace vs Direct memory) & check GC pause metrics.",
+              "noteHi": "याद रखिए: Don't blindly bump RAM first"
             },
             {
               "caption": "Step 2: Capture heap dump (-XX:+HeapDumpOnOutOfMemoryError) and open Dominator Tree in MAT.",
@@ -7124,7 +7533,9 @@
               ],
               "dimmed": [],
               "pointers": "2:Find retainer",
-              "note": "Look for huge HashMap / ThreadLocal"
+              "note": "Look for huge HashMap / ThreadLocal",
+              "captionHi": "अब अगले step में क्या होता है? Step 2: Capture heap dump (-XX:+HeapDumpOnOutOfMemoryError) and open Dominator Tree in MAT.",
+              "noteHi": "याद रखिए: Look for huge HashMap / ThreadLocal"
             },
             {
               "caption": "Step 3: Fix root cause (bounded Caffeine cache, remove ThreadLocal, set MaxRAMPercentage) & verify under load.",
@@ -7144,7 +7555,9 @@
               ],
               "dimmed": [],
               "pointers": "",
-              "note": "G1GC default; ZGC for sub-ms pauses"
+              "note": "G1GC default; ZGC for sub-ms pauses",
+              "captionHi": "अब final step ध्यान से देखिए — Step 3: Fix root cause (bounded Caffeine cache, remove ThreadLocal, set MaxRAMPercentage) & verify under load.",
+              "noteHi": "याद रखिए: G1GC default; ZGC for sub-ms pauses"
             }
           ]
         },
@@ -7170,12 +7583,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Heap dump -> memory leaks/OOM; Thread dump -> deadlocks, thread pool starvation, and blocked threads."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। Interviewers love asking: 'Your Spring Boot pod crashes with OutOfMemoryError: Java heap space in prod. Walk me through debugging it.' Always give a structured script: check heap/GC metrics, capture heap dump (-XX:+HeapDumpOnOutOfMemoryError), inspect dominator tree in Eclipse MAT / VisualVM for leaks (unbounded caches, static maps, ThreadLocals), check container -XX:MaxRAMPercentage.",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest version: Records = immutable DTOs, Virtual Threads = scalable blocking IO, Heap Dump = finds memory leaks, Thread Dump = finds deadlocks."
       },
       "step2": {
         "title": "G1GC vs ZGC & Modern Java Idioms",
         "body": "Know the GC landscape: G1GC (default since Java 9) divides heap into regions balancing throughput and pause times; ZGC (generational in Java 21) targets sub-millisecond pauses for ultra-low-latency services. For JVM in Kubernetes/Docker, use -XX:MaxRAMPercentage=75.0 so heap respects container memory limits. Use Java Records for API DTOs and Sealed interfaces for domain state machines (PaymentState permits Created, Succeeded, Failed).",
-        "hinglish": "Hinglish: Docker/K8s mein MaxRAMPercentage zaroor set karo, OOM pe Heap Dump, deadlock pe Thread Dump, aur low-latency ke liye ZGC!"
+        "hinglish": "चलिए G1GC vs ZGC & Modern Java Idioms को आसान तरीके से समझते हैं। Docker/K8s mein MaxRAMPercentage zaroor set karo, OOM pe Heap Dump, deadlock pe Thread Dump, aur low-latency ke liye ZGC! — detail में देखें: Know the GC landscape: G1GC (default since Java 9) divides heap into regions balancing throughput and pause times; ZGC (generational in Java 21) targets sub-millisecond pauses for ultra-low-latency services. For JVM in Kubernetes/Docker, use -XX:MaxRAMPercentage=75.0 so heap respects container memory limits. Use Java Records for API DTOs and Sealed interfaces for domain state machines (PaymentState permits Created, Succeeded, Failed)."
       },
       "typed": {
         "prompt": "Explain Java 21 Virtual Threads (when they help & pinning risk), plus your step-by-step script to debug a production OutOfMemoryError.",
@@ -7214,7 +7629,10 @@
         "modelAnswer": "Virtual threads shine on IO-bound workloads by unmounting from OS carrier threads during blocking IO (not for CPU-bound work; prefer ReentrantLock to avoid pinning). For OOM: verify heap vs metaspace, capture a heap dump (-XX:+HeapDumpOnOutOfMemoryError), inspect dominator tree for leaking retainers (unbounded caches/ThreadLocals), fix, and verify container MaxRAMPercentage.",
         "altExample": "Think of a restaurant waiter (OS carrier thread): instead of standing frozen at one kitchen window waiting 10 mins for food (blocking IO), Virtual Threads let the waiter serve 50 other tables and come back the second the bell rings!",
         "retryPrompt": "Again in 4 lines: when do Virtual Threads win, what is pinning, and how do you debug OOM vs Deadlock?"
-      }
+      },
+      "useCaseEn": "Why Learn Modern Java 17/21 & JVM GC Debugging? Interviewers test this directly to verify you can reason about real production backend systems under load.",
+      "useCaseHi": "क्यों सीखें Modern Java 17/21 & JVM GC Debugging? Interviews में यह directly test किया जाता है ताकि पता चले आप real production systems कैसे design और debug करते हैं।",
+      "linkedDsa": []
     },
     {
       "id": "adv_dsa",
@@ -7230,7 +7648,7 @@
       "step1": {
         "title": "3 Patterns Interviewers Use to Separate Strong Candidates",
         "body": "1) Trie (Prefix Tree): stores words char-by-char so prefix search / autocomplete runs in O(L) where L is word length, independent of dictionary size. 2) Union-Find (DSU): tracks connected components dynamically with find() (path compression) and union() (by rank) in near-O(1). 3) Monotonic Stack: solves Next Greater Element / Daily Temperatures in O(n) by popping smaller elements as soon as a bigger one resolves them.",
-        "hinglish": "Hinglish: Ye 3 patterns interview mein game-changer hain — Prefix/Autocomplete = Trie, Connected Components = Union-Find, Next Greater = Monotonic Stack!"
+        "hinglish": "चलिए 3 Patterns Interviewers Use to Separate Strong Candidates को आसान तरीके से समझते हैं। Ye 3 patterns interview mein game-changer hain — Prefix/Autocomplete = Trie, Connected Components = Union-Find, Next Greater = Monotonic Stack! — detail में देखें: 1) Trie (Prefix Tree): stores words char-by-char so prefix search / autocomplete runs in O(L) where L is word length, independent of dictionary size. 2) Union-Find (DSU): tracks connected components dynamically with find() (path compression) and union() (by rank) in near-O(1). 3) Monotonic Stack: solves Next Greater Element / Daily Temperatures in O(n) by popping smaller elements as soon as a bigger one resolves them."
       },
       "animation": {
         "title": "Animated: Monotonic Stack — Daily Temperatures [73, 74, 75, 71, 69, 72]",
@@ -7252,7 +7670,9 @@
             "done": [],
             "dimmed": [],
             "pointers": "0:push",
-            "note": "Stack: [0(73)]"
+            "note": "Stack: [0(73)]",
+            "captionHi": "देखिए, शुरू से समझते हैं — Day 0 (73): push index 0 onto decreasing stack. Waiting for a warmer day!",
+            "noteHi": "याद रखिए: Stack: [0(73)]"
           },
           {
             "caption": "Day 1 (74 > 73): POP 0 -> ans[0] = 1-0 = 1 day! Push 1.",
@@ -7272,7 +7692,9 @@
             ],
             "dimmed": [],
             "pointers": "1:pop 0",
-            "note": "Resolved Day 0 in O(1)!"
+            "note": "Resolved Day 0 in O(1)!",
+            "captionHi": "अब अगले step में क्या होता है? Day 1 (74 > 73): POP 0 -> ans[0] = 1-0 = 1 day! Stack में push करते हैं 1.",
+            "noteHi": "याद रखिए: Resolved Day 0 in O(1)!"
           },
           {
             "caption": "Day 2 (75 > 74): POP 1 -> ans[1] = 1! Days 3(71) & 4(69) are cooler -> push both.",
@@ -7295,7 +7717,9 @@
             ],
             "dimmed": [],
             "pointers": "4:stack",
-            "note": "Stack: [2(75), 3(71), 4(69)]"
+            "note": "Stack: [2(75), 3(71), 4(69)]",
+            "captionHi": "यहाँ एक important बात देखिए — Day 2 (75 > 74): POP 1 -> ans[1] = 1! Days 3(71) & 4(69) are cooler -> push both.",
+            "noteHi": "याद रखिए: Stack: [2(75), 3(71), 4(69)]"
           },
           {
             "caption": "Day 5 (72): pops 4 (ans[4]=1) AND pops 3 (ans[3]=2), stops at 75! Total Time: O(n)!",
@@ -7318,7 +7742,9 @@
             ],
             "dimmed": [],
             "pointers": "5:pop 4,3",
-            "note": "Each index pushed & popped <= 1x -> O(n)!"
+            "note": "Each index pushed & popped <= 1x -> O(n)!",
+            "captionHi": "अब final step ध्यान से देखिए — Day 5 (72): pops 4 (ans[4]=1) AND pops 3 (ans[3]=2), stops at 75! Total Time: O(n)!",
+            "noteHi": "याद रखिए: Each index pushed & popped <= 1x -> O(n)!"
           }
         ]
       },
@@ -7352,7 +7778,9 @@
               "done": [],
               "dimmed": [],
               "pointers": "0:start",
-              "note": "26-slot array or Map"
+              "note": "26-slot array or Map",
+              "captionHi": "देखिए, शुरू से समझते हैं — Start at empty Trie root node (children[26]).",
+              "noteHi": "याद रखिए: 26-slot array or Map"
             },
             {
               "caption": "Step into child 'a' -> 'p' -> 'p' in O(L) = 3 hops!",
@@ -7373,7 +7801,9 @@
                 2
               ],
               "pointers": "3:word!",
-              "note": "No scan of unrelated 'b' branch!"
+              "note": "No scan of unrelated 'b' branch!",
+              "captionHi": "अब अगले step में क्या होता है? Step into child 'a' -> 'p' -> 'p' in O(L) = 3 hops!",
+              "noteHi": "याद रखिए: No scan of unrelated 'b' branch!"
             },
             {
               "caption": "Even with 10 million words, startsWith(\"app\") only checks 3 characters -> O(L)!",
@@ -7393,7 +7823,9 @@
                 2
               ],
               "pointers": "",
-              "note": "Time O(L), Space O(total chars)"
+              "note": "Time O(L), Space O(total chars)",
+              "captionHi": "अब final step ध्यान से देखिए — Even with 10 million words, startsWith(\"app\") only checks 3 characters -> O(L)!",
+              "noteHi": "याद रखिए: Time O(L), Space O(total chars)"
             }
           ]
         },
@@ -7419,12 +7851,14 @@
           ],
           "correctIndex": 1,
           "explanation": "Path compression flattens trees on lookup; union by rank keeps trees shallow -> inverse Ackermann O(α(n))."
-        }
+        },
+        "altBodyHi": "कोई बात नहीं — चलिए इसे एक अलग, आसान example से समझते हैं। When building autocomplete over 1 million words, scanning a HashSet takes O(N·L). A Trie shares common prefixes (a -> p -> p -> l -> e) so startsWith(\"app\") walks only 3 nodes: O(L) time!",
+        "simpleHi": "बस यह एक core rule याद रखिए: Simplest map: Prefix/Autocomplete -> Trie O(L); Dynamic Groups/Cycles -> Union-Find O(1) amortized; Next Greater/Warmer -> Monotonic Stack O(n)."
       },
       "step2": {
         "title": "Pattern Recognition Signals & Space Trade-Offs",
         "body": "Spotting these fast wins interviews: autocomplete / prefix / word dictionary -> Trie (O(L) time, watch memory for sparse 26-arrays vs Map); connected components / redundant connection / accounts merge -> Union-Find (O(V) space); next greater / daily temperatures / largest rectangle in histogram -> Monotonic Stack (O(n) time & space).",
-        "hinglish": "Hinglish: Keyword pakdo — prefix dikha toh Trie, merge components dikha toh Union-Find, next greater dikha toh Monotonic Stack!"
+        "hinglish": "चलिए Pattern Recognition Signals & Space Trade-Offs को आसान तरीके से समझते हैं। Keyword pakdo — prefix dikha toh Trie, merge components dikha toh Union-Find, next greater dikha toh Monotonic Stack! — detail में देखें: Spotting these fast wins interviews: autocomplete / prefix / word dictionary -> Trie (O(L) time, watch memory for sparse 26-arrays vs Map); connected components / redundant connection / accounts merge -> Union-Find (O(V) space); next greater / daily temperatures / largest rectangle in histogram -> Monotonic Stack (O(n) time & space)."
       },
       "typed": {
         "prompt": "Match each pattern (Trie, Union-Find, Monotonic Stack) to its interview signal and state its Time & Space complexity.",
@@ -7461,7 +7895,14 @@
         "modelAnswer": "Trie handles prefix search/autocomplete in O(L) time and O(total chars) space. Union-Find tracks dynamic connected components in O(α(n)) ≈ O(1) time (using path compression + union by rank) and O(n) space. Monotonic Stack solves next-greater/Daily Temperatures in O(n) time and O(n) space because each element is pushed and popped at most once.",
         "altExample": "Trie = phonebook tabs by first letters; Union-Find = friend circles merging at a party; Monotonic Stack = people standing in line looking for the next taller person ahead.",
         "retryPrompt": "Again in 3 bullets: give signal + Time & Space complexity for Trie, Union-Find, and Monotonic Stack."
-      }
+      },
+      "useCaseEn": "Real-World Use Case: Search autocomplete (Trie), network cluster merging (Union-Find), and real-time range queries power search bars and distributed routing tables.",
+      "useCaseHi": "Real-World Use Case: Google search autocomplete के लिए Trie और connected clusters merge करने के लिए Union-Find — ये senior backend interviews के सबसे scoring advanced patterns हैं।",
+      "linkedDsa": [
+        "Implement Trie",
+        "Number of Connected Components",
+        "Word Search II"
+      ]
     }
   ],
   "diagnostic": [
@@ -7703,7 +8144,7 @@
     "Valid Parentheses": {
       "statement": "Given a string s containing only '(', ')', '{', '}', '[' and ']', determine if the input string is valid: every open bracket must be closed by the same type in the correct LIFO order.",
       "example": "Input: s = \"([])\"\nOutput: true  |  Input: \"([)]\" -> false",
-      "constraints": "1 <= s.length <= 10^4 · use ArrayDeque, check isEmpty before pop, return st.isEmpty()."
+      "constraints": "1 <= s.length <= 10^4"
     },
     "Min Stack": {
       "statement": "Design a stack that supports push(val), pop(), top(), and getMin() (retrieving the minimum element in the stack) — ALL in O(1) constant time.",
@@ -7723,7 +8164,7 @@
     "Binary Search": {
       "statement": "Given a sorted array of distinct integers nums in ascending order and an integer target, write an O(log n) function to search for target. Return its index if found, or -1 otherwise.",
       "example": "Input: nums = [-1, 0, 3, 5, 9, 12], target = 9\nOutput: 4",
-      "constraints": "1 <= nums.length <= 10^4 · use mid = lo + (hi - lo) / 2 to avoid integer overflow."
+      "constraints": "1 <= nums.length <= 10^4"
     },
     "Search a 2D Matrix": {
       "statement": "Given an m x n integer matrix where each row is sorted in non-decreasing order and the first integer of each row is greater than the last integer of the previous row, return true if target exists in the matrix in O(log(m * n)) time.",
@@ -7753,7 +8194,7 @@
     "Merge Two Sorted Lists": {
       "statement": "You are given the heads of two sorted singly linked lists list1 and list2. Merge the two lists into one sorted list by splicing together their nodes and return the head of the merged list.",
       "example": "Input: list1 = [1, 2, 4], list2 = [1, 3, 4]\nOutput: [1, 1, 2, 3, 4, 4]",
-      "constraints": "0 <= nodes <= 50 · use a dummy head sentinel · O(n + m) time, O(1) extra space."
+      "constraints": "0 <= nodes <= 50"
     },
     "Reorder List": {
       "statement": "Given the head of a singly linked list L0 -> L1 -> ... -> Ln-1 -> Ln, reorder it in-place to: L0 -> Ln -> L1 -> Ln-1 -> L2 -> Ln-2 -> ... You may not modify node values; only node pointers may change.",
@@ -7913,17 +8354,17 @@
     "Climbing Stairs": {
       "statement": "You are climbing a staircase with n steps to reach the top. Each time you can climb either 1 step or 2 steps. Return the total number of distinct ways you can climb to the top.",
       "example": "Input: n = 3\nOutput: 3  // (1+1+1), (1+2), (2+1)",
-      "constraints": "1 <= n <= 45 · recurrence dp[i] = dp[i-1] + dp[i-2] · optimize to O(n) time and O(1) space with two variables."
+      "constraints": "1 <= n <= 45"
     },
     "Min Cost Climbing Stairs": {
       "statement": "You are given an integer array cost where cost[i] is the cost of stepping on stair i. Once you pay cost[i], you can climb either 1 or 2 steps. You may start at index 0 or index 1. Return the minimum total cost to reach the top (past the last index).",
       "example": "Input: cost = [10, 15, 20]\nOutput: 15  // start at index 1, pay 15, jump 2 steps to top",
-      "constraints": "2 <= cost.length <= 1000 · dp[i] = cost[i] + min(dp[i-1], dp[i-2]) · O(n) time, O(1) space."
+      "constraints": "2 <= cost.length <= 1000"
     },
     "House Robber": {
       "statement": "You are given an integer array nums representing the money in each house along a street. Adjacent houses have linked security alarms, so you CANNOT rob two adjacent houses on the same night. Return the maximum total money you can rob.",
       "example": "Input: nums = [2, 7, 9, 3, 1]\nOutput: 12  // rob house 0 (2) + house 2 (9) + house 4 (1)",
-      "constraints": "1 <= nums.length <= 100 · dp[i] = max(dp[i-1], dp[i-2] + nums[i]) · O(n) time, O(1) space."
+      "constraints": "1 <= nums.length <= 100"
     },
     "House Robber II": {
       "statement": "Same as House Robber, EXCEPT the houses are arranged in a CIRCLE — meaning the first house and the last house are adjacent and cannot both be robbed. Return the maximum money you can rob.",
@@ -7958,7 +8399,7 @@
     "Word Break": {
       "statement": "Given a string s and a dictionary of strings wordDict, return true if s can be segmented into a space-separated sequence of one or more dictionary words (words may be reused).",
       "example": "Input: s = \"leetcode\", wordDict = [\"leet\", \"code\"]\nOutput: true",
-      "constraints": "1 <= s.length <= 300 · dp[i] = true if s[0..i) can be segmented; check j < i with dp[j] && dict.contains(s.substring(j, i))."
+      "constraints": "1 <= s.length <= 300"
     },
     "Longest Increasing Subsequence": {
       "statement": "Given an integer array nums, return the length of the longest STRICTLY increasing subsequence (elements do not need to be contiguous, but must maintain their relative order).",
@@ -7968,7 +8409,7 @@
     "Unique Paths": {
       "statement": "A robot starts at the top-left corner (0, 0) of an m x n grid and wants to reach the bottom-right corner (m-1, n-1). It can only move RIGHT or DOWN at each step. Return the total number of unique paths.",
       "example": "Input: m = 3, n = 7\nOutput: 28",
-      "constraints": "1 <= m, n <= 100 · dp[r][c] = dp[r-1][c] + dp[r][c-1] · compress to 1D row array of O(n) space."
+      "constraints": "1 <= m, n <= 100"
     },
     "Longest Common Subsequence": {
       "statement": "Given two strings text1 and text2, return the length of their longest common subsequence (a sequence of characters appearing in the same relative order in both strings, not necessarily contiguous). Return 0 if none exists.",

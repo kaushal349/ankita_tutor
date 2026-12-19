@@ -11,7 +11,9 @@ import android.util.Base64
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ankitatutor.android.data.ai.AiTutorClient
+import com.ankitatutor.android.data.ai.RefinedFeedback
 import com.ankitatutor.android.data.model.AiKeyConfig
+import com.ankitatutor.android.data.model.AnimationSpec
 import com.ankitatutor.android.data.model.AnnotatedPaperReview
 import com.ankitatutor.android.data.model.ChatMessage
 import com.ankitatutor.android.data.model.CurriculumData
@@ -20,6 +22,8 @@ import com.ankitatutor.android.data.model.GradedScanSummary
 import com.ankitatutor.android.data.model.TeacherTopic
 import com.ankitatutor.android.data.model.UserProgress
 import com.ankitatutor.android.data.repository.TutorRepository
+import com.ankitatutor.android.data.storage.CloudSyncState
+import com.ankitatutor.android.data.storage.GoogleDriveSyncManager
 import com.ankitatutor.android.data.storage.SecureKeyStore
 import com.ankitatutor.android.domain.AdaptiveEngine
 import com.ankitatutor.android.domain.InterviewTimerPresets
@@ -49,7 +53,7 @@ enum class PracticeSubTab { SCAN, VOICE, FLASH, QUIZ, BANK, PLAYBOOKS }
 
 data class TeacherSessionState(
     val topic: TeacherTopic,
-    val stage: String = "teach1", // diag, diagDone, teach1, check1, harder1, reteach1, recheck1, simple1, teach2, typed, reteach2, retyped, practice, summary
+    val stage: String = "intro", // diag, diagDone, intro, teach1, check1, harder1, reteach1, recheck1, simple1, teach2, typed, reteach2, retyped, practice, summary
     val diagAt: Int = 0,
     val diagScore: Int = 0,
     val pickedOption: Int? = null,
@@ -104,6 +108,16 @@ data class QuizUiState(
     val picked: Int = -1,
 )
 
+data class FeedbackUiState(
+    val open: Boolean = false,
+    val rawTranscript: String = "",
+    val refining: Boolean = false,
+    val refined: RefinedFeedback? = null,
+    val uploading: Boolean = false,
+    val uploadedUrl: String = "",
+    val error: String = "",
+)
+
 data class PrepBoardUiState(
     val loaded: Boolean = false,
     val curriculum: CurriculumData = CurriculumData(),
@@ -148,6 +162,10 @@ data class PrepBoardUiState(
     val showKeySettings: Boolean = false,
     val showThemeSheet: Boolean = false,
     val showVoiceSheet: Boolean = false,
+    val fullscreenSpec: AnimationSpec? = null,
+    val cloudSync: CloudSyncState = CloudSyncState(),
+    val cloudSyncBusy: Boolean = false,
+    val feedback: FeedbackUiState = FeedbackUiState(),
     val articleReader: ArticleReaderUiState = ArticleReaderUiState(),
     val toastMessage: String? = null,
     val allDsaQuestions: List<String> = emptyList(),
@@ -157,6 +175,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val repository = TutorRepository(application)
     private val keyStore = SecureKeyStore(application)
+    private val driveSync = GoogleDriveSyncManager(application)
     private val aiClient = AiTutorClient(cacheDir = application.cacheDir)
     val voiceCoach = VoiceCoachManager(application)
 
@@ -167,6 +186,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     private var liveCodeJob: Job? = null
     private var prepJob: Job? = null
     private var speechJob: Job? = null
+    private var driveAutoSyncJob: Job? = null
     private var mediaPlayer: MediaPlayer? = null
     private var speechSeq = 0
     private val progressWriteMutex = Mutex()
@@ -177,6 +197,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
             val curriculum = runCatching { repository.loadCurriculum() }.getOrDefault(CurriculumData())
             val progress = runCatching { repository.loadProgress() }.getOrDefault(UserProgress())
             val keys = withContext(Dispatchers.IO) { runCatching { keyStore.load() }.getOrDefault(AiKeyConfig()) }
+            val syncState = withContext(Dispatchers.IO) { runCatching { driveSync.loadState() }.getOrDefault(CloudSyncState()) }
             val cacheCount = withContext(Dispatchers.IO) { aiClient.ttsCacheCount() }
             val dsaQs = curriculum.allDays
                 .flatMap { it.dsa }
@@ -206,6 +227,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                     flashOrder = curriculum.flashcards.map { f -> f.id },
                     allDsaQuestions = dsaQs,
                     ttsCacheCount = cacheCount,
+                    cloudSync = syncState,
                     paperScan = it.paperScan.copy(question = defaultPaperQ),
                 )
             }
@@ -227,6 +249,130 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                 repository.saveProgress(_ui.value.progress)
             }
         }
+        scheduleDriveAutoSync()
+    }
+
+    private fun scheduleDriveAutoSync() {
+        val sync = _ui.value.cloudSync
+        if (!sync.hasDriveLink || !sync.autoSyncEnabled) return
+        driveAutoSyncJob?.cancel()
+        driveAutoSyncJob = viewModelScope.launch {
+            delay(2500)
+            val payload = repository.encodeExportJson(_ui.value.progress)
+            driveSync.writeToDrive(payload).onSuccess { ts ->
+                _ui.update { it.copy(cloudSync = it.cloudSync.copy(lastSyncedIso = ts)) }
+            }
+        }
+    }
+
+    fun openFullscreenBoard(spec: AnimationSpec) {
+        _ui.update { it.copy(fullscreenSpec = spec) }
+    }
+
+    fun closeFullscreenBoard() {
+        _ui.update { it.copy(fullscreenSpec = null) }
+    }
+
+    fun cycleSpeechRate() {
+        val rates = listOf(0.85f, 1.0f, 1.15f, 1.3f)
+        val cur = _ui.value.progress.speechRate
+        val idx = rates.indexOfFirst { kotlin.math.abs(it - cur) < 0.05f }
+        val next = rates[(idx + 1) % rates.size]
+        updateProgress { it.copy(speechRate = next) }
+        showToast("Voice speed: ${String.format("%.2f", next).trimEnd('0').trimEnd('.')}x")
+    }
+
+    fun setGoogleAccount(email: String) {
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) { driveSync.saveAccount(email) }
+            _ui.update { it.copy(cloudSync = updated) }
+            showToast("Signed in as $email")
+        }
+    }
+
+    fun signOutGoogle() {
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) { driveSync.signOut() }
+            _ui.update { it.copy(cloudSync = updated) }
+            showToast("Signed out of Google account")
+        }
+    }
+
+    fun linkGoogleDriveUri(uri: Uri) {
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) { driveSync.linkDriveUri(uri) }
+            _ui.update { it.copy(cloudSync = updated) }
+            syncWithGoogleDriveNow()
+        }
+    }
+
+    fun unlinkGoogleDrive() {
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) { driveSync.unlinkDrive() }
+            _ui.update { it.copy(cloudSync = updated) }
+            showToast("Google Drive sync disconnected")
+        }
+    }
+
+    fun syncWithGoogleDriveNow() {
+        if (_ui.value.cloudSyncBusy) return
+        _ui.update { it.copy(cloudSyncBusy = true) }
+        viewModelScope.launch {
+            // Pull & merge remote first if file already has content, then push merged state back
+            driveSync.readFromDrive().onSuccess { remoteRaw ->
+                if (remoteRaw.isNotBlank()) {
+                    repository.parseAndMergeImport(_ui.value.progress, remoteRaw).onSuccess { merged ->
+                        _ui.update { it.copy(progress = merged) }
+                        progressWriteMutex.withLock { repository.saveProgress(merged) }
+                    }
+                }
+            }
+            val payload = repository.encodeExportJson(_ui.value.progress)
+            driveSync.writeToDrive(payload).onSuccess { ts ->
+                _ui.update {
+                    it.copy(
+                        cloudSyncBusy = false,
+                        cloudSync = it.cloudSync.copy(lastSyncedIso = ts),
+                    )
+                }
+                showToast("Synced cleanly with Google Drive!")
+            }.onFailure { err ->
+                _ui.update { it.copy(cloudSyncBusy = false) }
+                showToast(err.message ?: "Google Drive sync failed")
+            }
+        }
+    }
+
+    // ===== Per-Section Progress Reset =====
+    fun resetTopicsProgress() {
+        updateProgress { it.copy(mastery = emptyMap(), diag = null, teacherSessions = 0) }
+        showToast("Adaptive Topics & Diagnostic progress reset")
+    }
+
+    fun resetDsaProgress() {
+        updateProgress { it.copy(qstat = emptyMap(), redoSchedule = emptyMap()) }
+        showToast("DSA Goals & Redo queue reset")
+    }
+
+    fun resetCourseDaysProgress() {
+        updateProgress { it.copy(done = emptyMap(), checks = emptyMap(), notes = emptyMap(), lastDay = 0) }
+        showToast("56-Day Roadmap progress reset")
+    }
+
+    fun resetFlashcardsProgress() {
+        updateProgress { it.copy(known = emptyMap(), flashcardSrs = emptyMap()) }
+        showToast("Flashcards mastery reset")
+    }
+
+    fun resetQuizAndBankProgress() {
+        updateProgress { it.copy(quizBest = 0, bank = emptyMap()) }
+        _ui.update { it.copy(quiz = null) }
+        showToast("Quiz & Question Bank reset")
+    }
+
+    fun resetCompetencyGraph() {
+        updateProgress { it.copy(competencyGraph = com.ankitatutor.android.data.model.CompetencyGraph()) }
+        showToast("Competency Intelligence Graph reset")
     }
 
     fun selectTab(tab: MainTab) {
@@ -275,7 +421,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun auditionVoice() {
         val sample = if (_ui.value.progress.hinglish) {
-            "Chaliye aaj whiteboard par simple tareeke se Idempotency samajhte hain. Agar network drop ho jaaye aur client retry bheje, toh server stored key O(1) mein check karta hai — aur customer do baar charge nahi hota."
+            "चलिए आज whiteboard पर simple तरीके से Idempotency समझते हैं। अगर network drop हो जाए और client retry भेजे, तो server stored key O(1) में check करता है — और customer दो बार charge नहीं होता।"
         } else {
             "Hello! Let's walk through idempotency on the whiteboard. When a client retries a payment after a network drop, the server checks the stored key in O(1) time and replays the exact response so a customer is never charged twice."
         }
@@ -296,7 +442,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         voiceCoach.stopSpeaking()
     }
 
-    fun speak(rawText: String, rate: Float = 0.96f, onDone: (() -> Unit)? = null) {
+    fun speak(rawText: String, rate: Float = -1f, onDone: (() -> Unit)? = null) {
         val text = rawText.trim()
         if (text.isBlank()) {
             onDone?.invoke()
@@ -306,6 +452,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         val mySeq = speechSeq
         val cfg = _ui.value.keyConfig
         val hinglish = _ui.value.progress.hinglish
+        val effectiveRate = (if (rate > 0f) rate else _ui.value.progress.speechRate).coerceIn(0.75f, 1.5f)
 
         if (cfg.geminiKey.isNotBlank()) {
             speechJob = viewModelScope.launch {
@@ -314,16 +461,16 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                 val cnt = withContext(Dispatchers.IO) { aiClient.ttsCacheCount() }
                 _ui.update { it.copy(ttsCacheCount = cnt) }
                 wavResult.onSuccess { bytes ->
-                    playWavBytes(bytes, mySeq, text, hinglish, rate, onDone)
+                    playWavBytes(bytes, mySeq, text, hinglish, effectiveRate, onDone)
                 }.onFailure {
                     if (mySeq != speechSeq) return@onFailure
-                    voiceCoach.speak(text, hinglishMode = hinglish, rate = rate) {
+                    voiceCoach.speak(text, hinglishMode = hinglish, rate = effectiveRate) {
                         if (mySeq == speechSeq) onDone?.invoke()
                     }
                 }
             }
         } else {
-            voiceCoach.speak(text, hinglishMode = hinglish, rate = rate) {
+            voiceCoach.speak(text, hinglishMode = hinglish, rate = effectiveRate) {
                 if (mySeq == speechSeq) onDone?.invoke()
             }
         }
@@ -363,6 +510,11 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                     return@setOnPreparedListener
                 }
                 mediaPlayer = player
+                runCatching {
+                    val params = player.playbackParams
+                    params.speed = rate.coerceIn(0.75f, 1.5f)
+                    player.playbackParams = params
+                }
                 player.start()
             }
             mp.setOnCompletionListener { player ->
@@ -1241,10 +1393,10 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
             )
             val (passed, feedback) = res.getOrElse {
                 val lower = answer.lowercase()
-                val ok = lower.contains("o(") || lower.contains("order") || lower.contains("linear") || lower.contains("constant") || lower.contains("log")
+                val ok = Regex("o\\s*\\(|\\bo\\s+n\\b|\\boh\\s+of\\b|big\\s*o|order\\s+of|linear|constant|log|n\\s*square|n2").containsMatchIn(lower)
                 val fb = if (hinglish) {
-                    if (ok) "Bahut badhiya! Aapne complexity clear explain ki — target hai Time ${review.timeComplexity}, Space ${review.spaceComplexity}."
-                    else "Chaliye note kar lijiye: is solution ki expected complexity Time ${review.timeComplexity} aur Space ${review.spaceComplexity} hai."
+                    if (ok) "बहुत बढ़िया! आपने complexity clear explain की — target है Time ${review.timeComplexity}, Space ${review.spaceComplexity}।"
+                    else "चलिए note कर लीजिए: इस solution की expected complexity Time ${review.timeComplexity} और Space ${review.spaceComplexity} है।"
                 } else {
                     if (ok) "Well done! You explained the complexity clearly — target is Time ${review.timeComplexity} and Space ${review.spaceComplexity}."
                     else "Good try — for this solution, the expected complexity is Time ${review.timeComplexity} and Space ${review.spaceComplexity}."
@@ -1281,8 +1433,9 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         if (q.isBlank() || scan.followupBusy) return
         val hinglish = _ui.value.progress.hinglish
         _ui.update { it.copy(paperScan = scan.copy(followupBusy = true)) }
+        val annDesc = review.annotations.joinToString("; ") { "${it.type}: ${it.label} (fix: ${it.fix})" }
         val sys = aiClient.buildSystemPrompt(
-            "Discussing handwritten Java code review for ${scan.question}. Verdict: ${review.verdict} (${review.score}/100). Time: ${review.timeComplexity}, Space: ${review.spaceComplexity}. Feedback: ${review.spokenFeedback}",
+            "Discussing handwritten Java code review for ${scan.question}. Verdict: ${review.verdict} (${review.score}/100). Time: ${review.timeComplexity}, Space: ${review.spaceComplexity}. Annotations: $annDesc. Feedback: ${review.spokenFeedback}",
             hinglish,
         )
         viewModelScope.launch {
@@ -1461,15 +1614,35 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val res = aiClient.sendChat(st.keyConfig, history, sys)
             res.onSuccess { reply ->
+                val graphRegex = Regex("\\[GRAPH:axis=([a-z]+),\\s*delta=([+-]?\\d+),\\s*tag=([^\\]]+)\\]", RegexOption.IGNORE_CASE)
+                val match = graphRegex.find(reply.text)
+                val cleanText = reply.text.replace(graphRegex, "").trim()
+                if (match != null) {
+                    val axis = match.groupValues[1].lowercase().takeIf {
+                        it in setOf("dsa", "complexity", "coding", "java", "data", "design")
+                    } ?: "dsa"
+                    val delta = (match.groupValues[2].toIntOrNull() ?: 0).coerceIn(-6, 8)
+                    val tag = match.groupValues[3].trim().take(36)
+                    if (delta != 0) {
+                        recordCompetency(
+                            axis = axis,
+                            delta = delta,
+                            strengths = if (delta > 0 && tag.isNotBlank()) listOf(tag) else emptyList(),
+                            struggles = if (delta < 0 && tag.isNotBlank()) listOf(tag) else emptyList(),
+                        )
+                        val sign = if (delta > 0) "+$delta" else "$delta"
+                        showToast("Intelligence Graph updated · ${axis.uppercase()} $sign ($tag)")
+                    }
+                }
                 val aiMsg = ChatMessage(
                     role = "assistant",
-                    text = reply.text,
+                    text = cleanText,
                     provider = reply.provider,
                     timestampIso = Instant.now().toString(),
                 )
                 updateProgress { p -> p.copy(chatHistory = (p.chatHistory + aiMsg).takeLast(24)) }
                 _ui.update { it.copy(chatBusy = false) }
-                if (_ui.value.progress.ttsEnabled) speak(reply.text)
+                if (_ui.value.progress.ttsEnabled) speak(cleanText)
             }.onFailure { err ->
                 _ui.update { it.copy(chatBusy = false, chatError = err.message ?: "AI request failed.") }
             }
@@ -1481,10 +1654,63 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         showToast("Chat history cleared")
     }
 
-    fun saveApiKeys(geminiKey: String, groqKey: String, geminiModel: String, groqModel: String) {
+    fun toggleFeedbackSheet(show: Boolean) = _ui.update {
+        it.copy(feedback = it.feedback.copy(open = show, error = ""))
+    }
+
+    fun updateFeedbackDraft(text: String) = _ui.update {
+        it.copy(feedback = it.feedback.copy(rawTranscript = text, error = "", uploadedUrl = ""))
+    }
+
+    fun refineFeedbackWithAi() {
+        val raw = _ui.value.feedback.rawTranscript.trim()
+        if (raw.isBlank() || _ui.value.feedback.refining) return
+        val ctx = "${_ui.value.tab.name} / ${_ui.value.teacher?.topic?.title ?: _ui.value.practiceSub.name}"
+        _ui.update { it.copy(feedback = it.feedback.copy(refining = true, error = "", uploadedUrl = "")) }
+        viewModelScope.launch {
+            val res = aiClient.refineSpokenFeedback(_ui.value.keyConfig, raw, ctx)
+            val refined = res.getOrElse {
+                RefinedFeedback(
+                    title = "[Feedback] ${raw.take(60)}",
+                    category = "User Feedback",
+                    markdownBody = "### Refined Feedback\n- $raw\n\n---\n*Submitted from PrepBoard Android · Context: $ctx*",
+                )
+            }
+            _ui.update { it.copy(feedback = it.feedback.copy(refining = false, refined = refined)) }
+        }
+    }
+
+    fun submitFeedbackToGithub() {
+        val ref = _ui.value.feedback.refined ?: return
+        if (_ui.value.feedback.uploading) return
+        _ui.update { it.copy(feedback = it.feedback.copy(uploading = true, error = "")) }
+        viewModelScope.launch {
+            val res = aiClient.submitGithubFeedbackIssue(_ui.value.keyConfig.githubToken, ref)
+            res.onSuccess { url ->
+                _ui.update { it.copy(feedback = it.feedback.copy(uploading = false, uploadedUrl = url)) }
+                showToast("Feedback uploaded to GitHub!")
+            }.onFailure { err ->
+                _ui.update { it.copy(feedback = it.feedback.copy(uploading = false, error = err.message ?: "Upload failed")) }
+            }
+        }
+    }
+
+    fun buildGithubFeedbackUrl(): String {
+        val ref = _ui.value.feedback.refined ?: RefinedFeedback(
+            title = "[Feedback] ${_ui.value.feedback.rawTranscript.trim().take(60)}",
+            category = "Feedback",
+            markdownBody = _ui.value.feedback.rawTranscript.trim(),
+        )
+        val encTitle = java.net.URLEncoder.encode(ref.title, "UTF-8")
+        val encBody = java.net.URLEncoder.encode("**Category:** ${ref.category}\n\n${ref.markdownBody}", "UTF-8")
+        return "https://github.com/kaushal349/ankita_tutor/issues/new?labels=feedback&title=$encTitle&body=$encBody"
+    }
+
+    fun saveApiKeys(geminiKey: String, groqKey: String, geminiModel: String, groqModel: String, githubToken: String = _ui.value.keyConfig.githubToken) {
         val next = _ui.value.keyConfig.copy(
             geminiKey = geminiKey.trim(),
             groqKey = groqKey.trim(),
+            githubToken = githubToken.trim(),
             geminiModel = geminiModel.trim().ifBlank { AiKeyConfig.DEFAULT_GEMINI_MODEL },
             groqModel = groqModel.trim().ifBlank { AiKeyConfig.DEFAULT_GROQ_MODEL },
         )

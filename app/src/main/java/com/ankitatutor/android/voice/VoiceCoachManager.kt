@@ -120,28 +120,32 @@ class VoiceCoachManager(private val context: Context) {
 
     /**
      * Picks the highest-quality local/neural voice available on the Android device.
-     * Strictly filters to English voices when hinglishMode == false (never leaks Hindi voice in English-Only).
+     * - When text contains Devanagari (authentic Hindi/Hinglish), selects hi-IN neural local voice.
+     * - When text is pure Latin/English (or hinglishMode == false), selects en-IN neural local voice
+     *   so hi-IN NEVER butchers Romanized/English text!
      */
-    fun selectBestNeuralVoice(hinglishMode: Boolean = true) {
+    fun selectBestNeuralVoice(hinglishMode: Boolean = true, textSample: String = "") {
         val engine = tts ?: return
+        val hasDevanagari = textSample.any { it in '\u0900'..'\u097F' }
+        val preferHindi = hinglishMode && hasDevanagari
         val voices = runCatching { engine.voices }.getOrNull().orEmpty()
         val preferred = voices
             .filter { v ->
                 val lang = v.locale.language.lowercase()
-                if (hinglishMode) (lang == "hi" || lang == "en") else (lang == "en")
+                if (preferHindi) (lang == "hi" || lang == "en") else (lang == "en")
             }
             .sortedByDescending { v ->
                 var score = 0
                 val lang = v.locale.language.lowercase()
                 val country = v.locale.country.uppercase()
-                if (hinglishMode && lang == "hi" && country == "IN") score += 45
-                else if (lang == "en" && country == "IN") score += 40
+                if (preferHindi && lang == "hi" && country == "IN") score += 60
+                else if (lang == "en" && country == "IN") score += 45
                 else if (lang == "en" && (country == "US" || country == "GB")) score += 22
                 if (v.quality >= android.speech.tts.Voice.QUALITY_HIGH) score += 25
-                if (!v.isNetworkConnectionRequired) score += 18 // Reliable offline playback
+                if (!v.isNetworkConnectionRequired) score += 18
                 if (v.name.contains("neural", ignoreCase = true) || v.name.contains("local", ignoreCase = true)) score += 12
-                if (hinglishMode && (v.name.contains("hia", ignoreCase = true) || v.name.contains("hid", ignoreCase = true))) score += 10
-                if (!hinglishMode && (v.name.contains("ene", ignoreCase = true) || v.name.contains("en-in", ignoreCase = true))) score += 10
+                if (preferHindi && (v.name.contains("hia", ignoreCase = true) || v.name.contains("hid", ignoreCase = true))) score += 10
+                if (!preferHindi && (v.name.contains("ene", ignoreCase = true) || v.name.contains("enc", ignoreCase = true) || v.name.contains("en-in", ignoreCase = true))) score += 12
                 score
             }
             .firstOrNull()
@@ -149,7 +153,7 @@ class VoiceCoachManager(private val context: Context) {
             runCatching { engine.voice = preferred }
         } else {
             runCatching {
-                engine.language = if (hinglishMode) Locale("hi", "IN") else Locale("en", "IN")
+                engine.language = if (preferHindi) Locale("hi", "IN") else Locale("en", "IN")
             }
         }
     }
@@ -190,9 +194,9 @@ class VoiceCoachManager(private val context: Context) {
             return
         }
         onTtsDone = onDone
-        selectBestNeuralVoice(hinglishMode)
-        engine.setSpeechRate(rate.coerceIn(0.75f, 1.5f))
         val clean = com.ankitatutor.android.data.ai.AiTutorClient.normalizeForSpeech(text)
+        selectBestNeuralVoice(hinglishMode, clean)
+        engine.setSpeechRate(rate.coerceIn(0.75f, 1.5f))
         if (clean.isBlank()) {
             val cb = onTtsDone
             onTtsDone = null

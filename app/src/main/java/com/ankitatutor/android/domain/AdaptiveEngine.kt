@@ -378,7 +378,14 @@ object AdaptiveEngine {
                 "State count * transition cost",
                 "dp[i] = best answer considering first i elements.",
             )
-            Regex("subset|permutation|combination|parentheses|word search").containsMatchIn(s) -> DsaGuide(
+            Regex("stack|valid parentheses|reverse polish").containsMatchIn(s) -> DsaGuide(
+                question,
+                "Stack",
+                "Push what you'll need to match or undo later; ArrayDeque, never legacy Stack.",
+                "O(n) / O(n)",
+                "ArrayDeque<Integer> st = new ArrayDeque<>();",
+            )
+            Regex("subset|permutation|combination|generate parentheses|word search").containsMatchIn(s) -> DsaGuide(
                 question,
                 "Backtracking",
                 "Choose, explore, un-choose. Prune early; copy the current path when recording.",

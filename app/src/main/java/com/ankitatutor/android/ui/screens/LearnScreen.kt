@@ -16,17 +16,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -49,14 +54,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ankitatutor.android.data.model.CourseDay
 import com.ankitatutor.android.data.model.TeacherTopic
 import com.ankitatutor.android.domain.AdaptiveEngine
 import com.ankitatutor.android.domain.JavaWalkthroughCatalog
-import com.ankitatutor.android.ui.components.CompetencyRadarCard
+import com.ankitatutor.android.ui.components.AppIcons
+import com.ankitatutor.android.ui.components.RichFormattedText
 import com.ankitatutor.android.ui.components.WhiteboardPlayer
+import com.ankitatutor.android.ui.components.frameSpeechText
 import com.ankitatutor.android.ui.theme.TutorTheme
 import com.ankitatutor.android.ui.viewmodel.LearnView
 import com.ankitatutor.android.ui.viewmodel.PrepBoardUiState
@@ -95,7 +102,7 @@ fun LearnScreen(
             else -> LearnHubScreen(ui = ui, vm = vm)
         }
 
-        // In-App Article Reader Sheet
+        // In-App Article Reader Modal Bottom Sheet (RichFormattedText + Direct Key Setup!)
         if (ui.articleReader.open) {
             ModalBottomSheet(
                 onDismissRequest = { vm.closeArticleReader() },
@@ -118,6 +125,8 @@ fun LearnScreen(
                         text = ui.articleReader.url,
                         style = MaterialTheme.typography.bodySmall,
                         color = TutorTheme.colors.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(14.dp))
                     when {
@@ -128,21 +137,30 @@ fun LearnScreen(
                                 modifier = Modifier.padding(vertical = 20.dp),
                             ) {
                                 CircularProgressIndicator()
-                                Text("Reading & summarizing article inside PrepBoard...", style = MaterialTheme.typography.bodyMedium)
+                                Text("Summarizing article inside PrepBoard...", style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                         ui.articleReader.error.isNotBlank() -> {
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 color = TutorTheme.colors.roseContainer,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(
-                                    text = ui.articleReader.error,
-                                    color = TutorTheme.colors.rose,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.padding(14.dp),
-                                )
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        text = ui.articleReader.error,
+                                        color = TutorTheme.colors.rose,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Button(onClick = {
+                                        vm.closeArticleReader()
+                                        vm.toggleKeySettings(true)
+                                    }) {
+                                        Icon(AppIcons.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Set Up Free Gemini Key")
+                                    }
+                                }
                             }
                         }
                         else -> {
@@ -152,17 +170,17 @@ fun LearnScreen(
                                     .height(340.dp),
                             ) {
                                 item {
-                                    Text(ui.articleReader.text, style = MaterialTheme.typography.bodyLarge)
+                                    RichFormattedText(raw = ui.articleReader.text)
                                 }
                             }
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Button(onClick = { vm.speak(ui.articleReader.text) }) {
-                                    Text("🔊 Listen Aloud")
+                                    Icon(AppIcons.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Listen")
                                 }
-                                OutlinedButton(onClick = { vm.stopSpeaking() }) {
-                                    Text("⏹ Stop")
-                                }
+                                OutlinedButton(onClick = { vm.stopSpeaking() }) { Text("Stop") }
                             }
                         }
                     }
@@ -179,7 +197,7 @@ private fun LearnHubScreen(
     vm: PrepBoardViewModel,
 ) {
     val nextRec = remember(ui.curriculum, ui.progress) {
-        if (ui.curriculum.topics.isNotEmpty()) AdaptiveEngine.nextTopicInfo(ui.curriculum, ui.progress) else null
+        AdaptiveEngine.nextTopicInfoOrNull(ui.curriculum, ui.progress)
     }
     val nextDayId = remember(ui.progress, ui.curriculum) {
         AdaptiveEngine.nextUnfinishedDayId(ui.progress, ui.curriculum.allDays.size.coerceAtLeast(1))
@@ -192,143 +210,53 @@ private fun LearnHubScreen(
         AdaptiveEngine.understoodTopics(ui.curriculum, ui.progress).size
     }
     var dsaSearchQuery by remember { mutableStateOf("") }
+    var confirmResetSection by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Hero Banner + Today's 3 Goals
+        // Focus Track Segmented Pill Bar right at the top (instant access — no giant hero blocking tracks!)
         item {
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(TutorTheme.colors.heroStart, TutorTheme.colors.heroEnd),
-                        ),
-                    )
-                    .padding(18.dp),
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                val tracks = listOf(
+                    Triple("guided", AppIcons.Learn, "Today's Plan"),
+                    Triple("dsa", AppIcons.Code, "DSA Goals"),
+                    Triple("javacode", AppIcons.Chalkboard, "Java Live Code"),
+                    Triple("backend", AppIcons.Layers, "Concept Courses"),
+                )
+                tracks.forEach { (id, icon, label) ->
+                    val selected = activeTrack == id
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else TutorTheme.colors.hairline,
+                        ),
+                        modifier = Modifier.clickable { vm.selectTrack(id) },
                     ) {
-                        Text(
-                            text = "PREPBOARD · INTERVIEW MENTOR",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFD2F5EA),
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color.White.copy(alpha = 0.16f),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                         ) {
-                            Text(
-                                text = "$doneDays/56 days · $understoodCount topics",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (selected) MaterialTheme.colorScheme.onPrimary else TutorTheme.colors.muted,
+                                modifier = Modifier.size(16.dp),
                             )
-                        }
-                    }
-
-                    Text(
-                        text = "Today's Interview Goals",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White,
-                    )
-
-                    val goal1Done = nextRec != null && AdaptiveEngine.masteryOf(ui.progress, nextRec.topic.id).status == "understood"
-                    val goal2Question = dueRedos.firstOrNull()?.question ?: nextDay?.dsa?.firstOrNull() ?: "Two Sum"
-                    val goal2Done = ui.progress.qstat[goal2Question] == "alone"
-                    val goal3Done = nextDay != null && ui.progress.done[nextDay.id.toString()] == true
-
-                    GoalActionRow(
-                        number = "1",
-                        title = nextRec?.topic?.title ?: "Start Adaptive Lesson",
-                        subtitle = nextRec?.difficulty ?: "Interactive whiteboard + cross-check",
-                        done = goal1Done,
-                        onClick = { nextRec?.let { vm.startTeacher(it.topic.id) } },
-                    )
-                    GoalActionRow(
-                        number = "2",
-                        title = "DSA Goal: $goal2Question",
-                        subtitle = if (dueRedos.isNotEmpty()) "Due for SRS redo — solve & scan paper" else "Read statement, state Big-O & solve in Java",
-                        done = goal2Done,
-                        onClick = { vm.openPaperScannerFor(goal2Question) },
-                    )
-                    GoalActionRow(
-                        number = "3",
-                        title = if (nextDay != null) "W${nextDay.week} · Day ${nextDay.day}: ${nextDay.backend}" else "Java Live-Coding Board",
-                        subtitle = "56-day structured backend & DSA roadmap",
-                        done = goal3Done,
-                        onClick = { if (nextDay != null) vm.openCourseDay(nextDay.id) else vm.selectTrack("javacode") },
-                    )
-
-                    Spacer(Modifier.height(2.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                when {
-                                    !goal1Done && nextRec != null -> vm.startTeacher(nextRec.topic.id)
-                                    !goal2Done -> vm.openPaperScannerFor(goal2Question)
-                                    nextDay != null -> vm.openCourseDay(nextDay.id)
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = TutorTheme.colors.heroStart,
-                            ),
-                        ) {
-                            Text("▶ Start Next Goal", style = MaterialTheme.typography.labelLarge)
-                        }
-                        OutlinedButton(
-                            onClick = { vm.startDiagnostic() },
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f)),
-                        ) {
                             Text(
-                                text = if (ui.progress.diag == null) "🎯 8-Q Diagnostic" else "🎯 Re-Diagnostic",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4 Clear Focus Track Chips
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Choose Your Focus Track", style = MaterialTheme.typography.titleMedium)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val tracks = listOf(
-                        Triple("guided", "🧭", "Today's Plan"),
-                        Triple("dsa", "🧩", "DSA Goals"),
-                        Triple("javacode", "💻", "Java Live Code"),
-                        Triple("backend", "☕", "Java & Backend"),
-                    )
-                    tracks.forEach { (id, emoji, label) ->
-                        val selected = activeTrack == id
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else TutorTheme.colors.hairline),
-                            modifier = Modifier.clickable { vm.selectTrack(id) },
-                        ) {
-                            Text(
-                                text = "$emoji $label",
+                                text = label,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             )
                         }
                     }
@@ -344,6 +272,7 @@ private fun LearnHubScreen(
                         query = dsaSearchQuery,
                         totalCount = ui.allDsaQuestions.size,
                         onQueryChange = { dsaSearchQuery = it },
+                        onResetDsa = { confirmResetSection = "dsa" },
                         ui = ui,
                         vm = vm,
                     )
@@ -358,71 +287,173 @@ private fun LearnHubScreen(
                     DsaProblemCard(question = q, ui = ui, vm = vm)
                 }
             }
+
             "javacode" -> {
                 item {
                     JavaLiveCodeSection(ui = ui, vm = vm)
                 }
             }
+
             "backend" -> {
                 item {
-                    Text(
-                        text = "Adaptive Concept Lessons (${ui.curriculum.topics.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text("Interactive Video Courses", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                text = "$understoodCount of ${ui.curriculum.topics.size} mastered",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TutorTheme.colors.muted,
+                            )
+                        }
+                        TextButton(onClick = { confirmResetSection = "topics" }) {
+                            Icon(AppIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Reset")
+                        }
+                    }
                 }
                 items(ui.curriculum.topics, key = { it.id }) { topic ->
                     TopicListCard(topic = topic, ui = ui, onStart = { vm.startTeacher(topic.id) })
                 }
             }
+
             else -> {
-                // Today's Guided Plan Track
-                if (nextRec != null) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, TutorTheme.colors.hairline),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = "RECOMMENDED NEXT LESSON · ${nextRec.difficulty.uppercase()}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(nextRec.topic.title, style = MaterialTheme.typography.titleLarge)
-                                Text(nextRec.reason, style = MaterialTheme.typography.bodyMedium, color = TutorTheme.colors.muted)
-                                nextRec.topic.complexity?.let { cx ->
+                // Today's Guided Plan — Clean Executive Hero with 3 Daily Goals (no redundant Recommended card!)
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(TutorTheme.colors.heroStart, TutorTheme.colors.heroEnd),
+                                ),
+                            )
+                            .padding(18.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column {
                                     Text(
-                                        text = "Time: ${cx.time}  ·  Space: ${cx.space}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        text = "TODAY'S FOCUS",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFA7F3D0),
+                                    )
+                                    Text(
+                                        text = "Interview Study Plan",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        color = Color.White,
                                     )
                                 }
-                                Button(onClick = { vm.startTeacher(nextRec.topic.id) }) {
-                                    Text("Start Whiteboard Lesson")
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.White.copy(alpha = 0.14f),
+                                ) {
+                                    Text(
+                                        text = "$doneDays/56 days",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+
+                            val goal1Done = nextRec != null && AdaptiveEngine.masteryOf(ui.progress, nextRec.topic.id).status == "understood"
+                            val goal2Question = dueRedos.firstOrNull()?.question ?: nextDay?.dsa?.firstOrNull() ?: "Two Sum"
+                            val goal2Done = ui.progress.qstat[goal2Question] == "alone"
+                            val goal3Done = nextDay != null && ui.progress.done[nextDay.id.toString()] == true
+
+                            GoalActionRow(
+                                number = "1",
+                                title = nextRec?.topic?.title ?: "Start Video Lesson",
+                                subtitle = "Interactive whiteboard + use cases + checks",
+                                done = goal1Done,
+                                onClick = { nextRec?.let { vm.startTeacher(it.topic.id) } },
+                            )
+                            GoalActionRow(
+                                number = "2",
+                                title = "DSA Practice: $goal2Question",
+                                subtitle = if (JavaWalkthroughCatalog.forQuestion(goal2Question) != null) {
+                                    "Watch Java live walkthrough or solve on paper"
+                                } else {
+                                    "Review statement, hints & scan handwritten Java"
+                                },
+                                done = goal2Done,
+                                onClick = {
+                                    if (JavaWalkthroughCatalog.forQuestion(goal2Question) != null) {
+                                        vm.openJavaWalkthrough(goal2Question)
+                                    } else {
+                                        vm.openPaperScannerFor(goal2Question)
+                                    }
+                                },
+                            )
+                            GoalActionRow(
+                                number = "3",
+                                title = if (nextDay != null) "W${nextDay.week} · Day ${nextDay.day}: ${nextDay.backend}" else "56-Day Roadmap",
+                                subtitle = "Daily backend concept, article & checklist",
+                                done = goal3Done,
+                                onClick = { if (nextDay != null) vm.openCourseDay(nextDay.id) else vm.openLearnView(LearnView.PLAN) },
+                            )
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = {
+                                        when {
+                                            !goal1Done && nextRec != null -> vm.startTeacher(nextRec.topic.id)
+                                            !goal2Done -> vm.openJavaWalkthrough(goal2Question)
+                                            nextDay != null -> vm.openCourseDay(nextDay.id)
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color.White,
+                                        contentColor = TutorTheme.colors.heroStart,
+                                    ),
+                                ) {
+                                    Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Start Next Goal", style = MaterialTheme.typography.labelLarge)
+                                }
+                                OutlinedButton(
+                                    onClick = { vm.startDiagnostic() },
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f)),
+                                ) {
+                                    Text(
+                                        text = if (ui.progress.diag == null) "Skill Check" else "Retake Check",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
                                 }
                             }
                         }
                     }
                 }
 
-                // Quick Navigation Cards: 56-Day Plan + 42 Whiteboards Gallery
+                // Clean 2-Card Library Row: 56-Day Roadmap + 42 Visual Whiteboards
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 1.dp,
                             border = BorderStroke(1.dp, TutorTheme.colors.hairline),
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable { vm.openLearnView(LearnView.PLAN) },
                         ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("📅 56-Day Plan", style = MaterialTheme.typography.titleMedium)
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(AppIcons.BookOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                Text("56-Day Roadmap", style = MaterialTheme.typography.titleMedium)
                                 Text(
                                     text = "$doneDays of 56 days complete",
                                     style = MaterialTheme.typography.bodySmall,
@@ -431,17 +462,19 @@ private fun LearnHubScreen(
                             }
                         }
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 1.dp,
                             border = BorderStroke(1.dp, TutorTheme.colors.hairline),
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable { vm.openLearnView(LearnView.GALLERY) },
                         ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("🎬 Whiteboards", style = MaterialTheme.typography.titleMedium)
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(AppIcons.Chalkboard, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                Text("Whiteboards", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "${ui.curriculum.topics.size * 2} visual animations",
+                                    text = "${ui.curriculum.topics.size * 2} drawing animations",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TutorTheme.colors.muted,
                                 )
@@ -450,12 +483,38 @@ private fun LearnHubScreen(
                     }
                 }
 
-                // Competency Graph Card
+                // Quick Jump to Featured Video Lessons
                 item {
-                    CompetencyRadarCard(graph = ui.progress.competencyGraph)
+                    Text("Featured Video Lessons", style = MaterialTheme.typography.titleMedium)
+                }
+                items(ui.curriculum.topics.take(4), key = { "feat_${it.id}" }) { topic ->
+                    TopicListCard(topic = topic, ui = ui, onStart = { vm.startTeacher(topic.id) })
                 }
             }
         }
+    }
+
+    if (confirmResetSection != null) {
+        val sec = confirmResetSection
+        AlertDialog(
+            onDismissRequest = { confirmResetSection = null },
+            title = { Text(if (sec == "dsa") "Reset DSA Goals?" else "Reset Concept Courses?") },
+            text = {
+                Text(
+                    if (sec == "dsa") "This clears your solved statuses and spaced-repetition redo schedule for DSA problems."
+                    else "This resets topic mastery scores and diagnostic history so you can start courses fresh.",
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (sec == "dsa") vm.resetDsaProgress() else vm.resetTopicsProgress()
+                    confirmResetSection = null
+                }) { Text("Reset") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmResetSection = null }) { Text("Cancel") }
+            },
+        )
     }
 }
 
@@ -469,8 +528,8 @@ private fun GoalActionRow(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = if (done) 0.12f else 0.16f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+        color = Color.White.copy(alpha = if (done) 0.10f else 0.15f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
@@ -481,21 +540,23 @@ private fun GoalActionRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = if (done) Color(0xFF22C55E) else Color.White.copy(alpha = 0.24f),
+                shape = CircleShape,
+                color = if (done) Color(0xFF10B981) else Color.White.copy(alpha = 0.22f),
+                modifier = Modifier.size(30.dp),
             ) {
-                Text(
-                    text = if (done) "✓" else number,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    if (done) {
+                        Icon(AppIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    } else {
+                        Text(number, style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    }
+                }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, color = Color.White)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFFD9F2EA))
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFFD1FAE5))
             }
-            Text("›", style = MaterialTheme.typography.titleLarge, color = Color.White)
+            Icon(AppIcons.ChevronRight, contentDescription = null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -505,12 +566,26 @@ private fun DsaTrackHeader(
     query: String,
     totalCount: Int,
     onQueryChange: (String) -> Unit,
+    onResetDsa: () -> Unit,
     ui: PrepBoardUiState,
     vm: PrepBoardViewModel,
 ) {
     val dueRedos = remember(ui.progress) { AdaptiveEngine.dueRedoQuestions(ui.progress) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("DSA Practice ($totalCount Problems)", style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = onResetDsa) {
+                Icon(AppIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Reset")
+            }
+        }
+
         if (dueRedos.isNotEmpty()) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -520,7 +595,7 @@ private fun DsaTrackHeader(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "SRS REDO QUEUE (${dueRedos.size} DUE)",
+                        text = "DUE FOR REVISION (${dueRedos.size})",
                         style = MaterialTheme.typography.labelSmall,
                         color = TutorTheme.colors.goldInk,
                     )
@@ -531,7 +606,7 @@ private fun DsaTrackHeader(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "${item.question} · due ${item.nextDueDate}",
+                                text = "${item.question} · ${item.nextDueDate}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TutorTheme.colors.goldInk,
                                 modifier = Modifier.weight(1f),
@@ -548,7 +623,7 @@ private fun DsaTrackHeader(
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
-            label = { Text("Search all $totalCount DSA problems...") },
+            label = { Text("Search $totalCount DSA problems...") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -572,6 +647,7 @@ fun DsaProblemCard(
     val doubtReply = ui.dsaDoubtReplies[question].orEmpty()
     val doubtBusy = question in ui.dsaDoubtBusy
     val hasWalkthrough = remember(question) { JavaWalkthroughCatalog.forQuestion(question) != null }
+    var revealPattern by remember(question) { mutableStateOf(false) }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -626,18 +702,29 @@ fun DsaProblemCard(
                 }
             } else {
                 Text(
-                    text = "Solve \"$question\" in Java using the ${guide.pattern} pattern. State constraints, brute-force Big-O, optimal invariant, and dry-run edge cases aloud.",
+                    text = "Solve \"$question\" in Java. Clarify constraints, state brute-force complexity, then derive the optimal approach.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
 
-            Text(
-                text = "Pattern: ${guide.pattern}  ·  Target: ${guide.complexity}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            // Spoiler-safe pattern reveal!
+            if (revealPattern) {
+                Text(
+                    text = "Pattern: ${guide.pattern} · Target: ${guide.complexity}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                TextButton(
+                    onClick = { revealPattern = true },
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Icon(AppIcons.Lightbulb, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Reveal Pattern & Target Complexity", style = MaterialTheme.typography.labelMedium)
+                }
+            }
 
-            // Spoken Hints
             if (hintLevel > 0) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -652,20 +739,23 @@ fun DsaProblemCard(
                 }
             }
 
-            // Actions
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedButton(onClick = { vm.nextHintForDsa(question) }) {
-                    Text(if (hintLevel < 3) "💡 Hint (${hintLevel}/3)" else "🔊 Replay Hint")
+                    Text(if (hintLevel < 3) "Hint ($hintLevel/3)" else "Replay Hint")
                 }
                 OutlinedButton(onClick = { vm.openPaperScannerFor(question) }) {
-                    Text("📷 Scan Paper")
+                    Icon(AppIcons.Camera, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Scan Paper")
                 }
                 if (hasWalkthrough) {
                     OutlinedButton(onClick = { vm.openJavaWalkthrough(question) }) {
-                        Text("💻 Live Java")
+                        Icon(AppIcons.Code, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Live Java")
                     }
                 }
                 OutlinedButton(onClick = { vm.toggleDsaDoubt(question) }) {
@@ -673,19 +763,14 @@ fun DsaProblemCard(
                 }
             }
 
-            // Outcome logging
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TextButton(onClick = { vm.markDsaQuestion(question, "alone") }) {
-                    Text("✓ Solved Alone")
-                }
-                TextButton(onClick = { vm.markDsaQuestion(question, "hint") }) {
-                    Text("Needed Hint (+3d)")
-                }
+                TextButton(onClick = { vm.markDsaQuestion(question, "alone") }) { Text("Solved Alone") }
+                TextButton(onClick = { vm.markDsaQuestion(question, "hint") }) { Text("Needed Hint (+3d)") }
                 TextButton(onClick = { vm.markDsaQuestion(question, "failed") }) {
-                    Text("Failed (+3d)", color = TutorTheme.colors.rose)
+                    Text("Retry (+3d)", color = TutorTheme.colors.rose)
                 }
             }
 
@@ -709,10 +794,10 @@ fun DsaProblemCard(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
-                            Text(doubtReply, style = MaterialTheme.typography.bodyMedium)
+                            RichFormattedText(raw = doubtReply, baseStyle = MaterialTheme.typography.bodyMedium)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { vm.speak(doubtReply) }) { Text("🔊 Listen") }
-                                TextButton(onClick = { vm.stopSpeaking() }) { Text("⏹ Stop") }
+                                TextButton(onClick = { vm.speak(doubtReply) }) { Text("Listen") }
+                                TextButton(onClick = { vm.stopSpeaking() }) { Text("Stop") }
                             }
                         }
                     }
@@ -735,9 +820,8 @@ private fun JavaLiveCodeSection(
     val hinglish = ui.progress.hinglish
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Java Live-Coding Whiteboard", style = MaterialTheme.typography.titleLarge)
+        Text("Java Live-Coding Board", style = MaterialTheme.typography.titleLarge)
 
-        // Walkthrough picker
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -770,7 +854,7 @@ private fun JavaLiveCodeSection(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("${wt.pattern}  ·  ${wt.complexity}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text("${wt.pattern} · ${wt.complexity}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Text(wt.statement, style = MaterialTheme.typography.bodyMedium)
                 Text(
                     text = wt.example,
@@ -780,55 +864,56 @@ private fun JavaLiveCodeSection(
             }
         }
 
-        // Dark Java Code Board
+        // Horizontally scrollable Dark Java Code Board (no broken mid-line wraps!)
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = TutorTheme.colors.codeBg,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "STEP ${stepIdx + 1}/${wt.steps.size} · ${step.title}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF4ADEB8),
+                    color = Color(0xFF34D399),
                 )
-                Spacer(Modifier.height(6.dp))
-                wt.codeLines.take(step.linesShown.coerceAtMost(wt.codeLines.size)).forEachIndexed { lineIdx, line ->
-                    val isHi = lineIdx == step.highlightLine
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (isHi) Color(0x334ADEB8) else Color.Transparent)
-                            .padding(horizontal = 6.dp, vertical = 3.dp),
-                    ) {
-                        Text(
-                            text = "${lineIdx + 1}".padStart(2, ' '),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            color = Color(0xFF88A39B),
-                            modifier = Modifier.width(26.dp),
-                        )
-                        Text(
-                            text = line,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = if (isHi) FontWeight.Bold else FontWeight.Normal,
-                            ),
-                            color = if (isHi) Color(0xFFFDE68A) else TutorTheme.colors.codeInk,
-                        )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    wt.codeLines.take(step.linesShown.coerceAtMost(wt.codeLines.size)).forEachIndexed { lineIdx, line ->
+                        val isHi = lineIdx == step.highlightLine
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (isHi) Color(0x3334D399) else Color.Transparent)
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = "${lineIdx + 1}".padStart(2, ' '),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = Color(0xFF7D9A91),
+                                modifier = Modifier.width(26.dp),
+                            )
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = if (isHi) FontWeight.Bold else FontWeight.Normal,
+                                ),
+                                color = if (isHi) Color(0xFFFDE68A) else TutorTheme.colors.codeInk,
+                            )
+                        }
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     step.vars.forEach { v ->
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF1F3630),
-                        ) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFF1F3630)) {
                             Text(
                                 text = v,
                                 style = MaterialTheme.typography.labelSmall,
@@ -854,10 +939,9 @@ private fun JavaLiveCodeSection(
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Text(
-                    text = "Takeaway: ${if (hinglish) step.noteHi else step.noteEn}",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = if (hinglish) step.noteHi else step.noteEn,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }
@@ -913,30 +997,32 @@ private fun JavaLiveCodeSection(
             }
         }
 
-        // Playback Controls
+        // Clean vector transport controls + Prepare Lesson
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Button(onClick = { vm.toggleLiveCodePlay() }) {
-                Text(if (lc.playing) "⏸ Pause" else "▶ Play Lesson")
+                Icon(if (lc.playing) AppIcons.Pause else AppIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (lc.playing) "Pause" else "Play Lesson")
             }
-            OutlinedButton(onClick = { vm.stepLiveCode(-1) }, enabled = stepIdx > 0) {
-                Text("◀ Prev")
-            }
-            OutlinedButton(onClick = { vm.stepLiveCode(1) }, enabled = stepIdx < wt.steps.lastIndex) {
-                Text("Next ▶")
-            }
+            OutlinedButton(onClick = { vm.stepLiveCode(-1) }, enabled = stepIdx > 0) { Text("Prev") }
+            OutlinedButton(onClick = { vm.stepLiveCode(1) }, enabled = stepIdx < wt.steps.lastIndex) { Text("Next") }
             OutlinedButton(
                 onClick = {
                     val slides = wt.steps.map { s -> if (hinglish) s.captionHi else s.captionEn }
                     vm.prepareLessonAudio(slides)
                 },
             ) {
-                Text(if (ui.prepActive) "⏹ ${ui.prepDone}/${ui.prepTotal}" else "⚡ Prepare")
+                Icon(AppIcons.Bolt, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (ui.prepActive) "Caching ${ui.prepDone}/${ui.prepTotal}" else "Prepare Lesson")
             }
             OutlinedButton(onClick = { vm.openPaperScannerFor(wt.question) }) {
-                Text("📷 Try on Paper")
+                Icon(AppIcons.Camera, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Scan Paper")
             }
         }
     }
@@ -957,39 +1043,42 @@ private fun TopicListCard(
             .fillMaxWidth()
             .clickable { onStart() },
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "${topic.pillar.uppercase()} · DAY ${topic.day}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = when (m.status) {
-                        "understood" -> MaterialTheme.colorScheme.primaryContainer
-                        "weak" -> TutorTheme.colors.roseContainer
-                        else -> TutorTheme.colors.surface2
-                    },
-                ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "${AdaptiveEngine.statusLabel(m)} · ${m.score}%",
+                        text = topic.pillar.uppercase(),
                         style = MaterialTheme.typography.labelSmall,
-                        color = when (m.status) {
-                            "understood" -> MaterialTheme.colorScheme.onPrimaryContainer
-                            "weak" -> TutorTheme.colors.rose
-                            else -> TutorTheme.colors.muted
-                        },
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.primary,
                     )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = when (m.status) {
+                            "understood" -> MaterialTheme.colorScheme.primaryContainer
+                            "weak" -> TutorTheme.colors.roseContainer
+                            else -> TutorTheme.colors.surface2
+                        },
+                    ) {
+                        Text(
+                            text = "${AdaptiveEngine.statusLabel(m)} · ${m.score}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when (m.status) {
+                                "understood" -> MaterialTheme.colorScheme.onPrimaryContainer
+                                "weak" -> TutorTheme.colors.rose
+                                else -> TutorTheme.colors.muted
+                            },
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
                 }
+                Text(topic.title, style = MaterialTheme.typography.titleMedium)
+                Text(topic.goal, style = MaterialTheme.typography.bodySmall, color = TutorTheme.colors.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Text(topic.title, style = MaterialTheme.typography.titleMedium)
-            Text(topic.goal, style = MaterialTheme.typography.bodyMedium, color = TutorTheme.colors.muted)
+            Icon(AppIcons.ChevronRight, contentDescription = null, tint = TutorTheme.colors.muted, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -1004,459 +1093,670 @@ private fun TeacherSessionScreen(
 ) {
     val topic = session.topic
     val hinglish = ui.progress.hinglish
+    val isDiag = session.stage.startsWith("diag")
+    var showStep1Notes by remember(topic.id) { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(onClick = { vm.exitTeacher() }) {
-                    Text("← Back")
+    // Pre-cache all deterministic slides (Intro + Main Whiteboard frames + Step 1 + Step 2)
+    val allDeterministicSlides = remember(topic.id, hinglish) {
+        buildList {
+            val uc = if (hinglish && topic.useCaseHi.isNotBlank()) topic.useCaseHi else topic.useCaseEn
+            if (uc.isNotBlank()) add(uc)
+            topic.animation.frames.forEach { add(frameSpeechText(it, hinglish)) }
+            val s1 = if (hinglish && topic.step1.hinglish.isNotBlank()) topic.step1.hinglish else topic.step1.body
+            add(s1)
+            val s2 = if (hinglish && topic.step2.hinglish.isNotBlank()) topic.step2.hinglish else topic.step2.body
+            add(s2)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Ultra-slim Immersive Lesson Header (replaces 144dp of TopAppBar + NavigationBar!)
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        IconButton(onClick = { vm.exitTeacher() }) {
+                            Icon(AppIcons.ArrowBack, contentDescription = "Back", modifier = Modifier.size(22.dp))
+                        }
+                        Text(
+                            text = if (isDiag) "Skill Diagnostic" else topic.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (!isDiag) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (ui.progress.hinglish) MaterialTheme.colorScheme.primaryContainer else TutorTheme.colors.surface2,
+                                modifier = Modifier.clickable { vm.toggleHinglish() },
+                            ) {
+                                Text(
+                                    text = if (ui.progress.hinglish) "HI" else "EN",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (ui.progress.hinglish) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.clickable { vm.prepareLessonAudio(allDeterministicSlides) },
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                ) {
+                                    Icon(AppIcons.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(14.dp))
+                                    Text(
+                                        text = if (ui.prepActive) "${ui.prepDone}/${ui.prepTotal}" else "Prepare",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-                Text(
-                    text = if (session.stage.startsWith("diag")) "DIAGNOSTIC" else topic.pillar.uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+
+                // Interactive Video Sub-Chapters Timeline!
+                if (!isDiag) {
+                    val chapters = listOf(
+                        "intro" to "1. Why & Use Case",
+                        "teach1" to "2. Whiteboard",
+                        "check1" to "3. Check",
+                        "teach2" to "4. Java & DSA",
+                        "typed" to "5. Explain",
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        chapters.forEach { (st, label) ->
+                            val active = session.stage == st ||
+                                (st == "check1" && session.stage in setOf("harder1", "reteach1", "recheck1", "simple1")) ||
+                                (st == "typed" && session.stage in setOf("reteach2", "retyped", "practice", "summary"))
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (active) MaterialTheme.colorScheme.primary else TutorTheme.colors.surface2,
+                                modifier = Modifier.clickable { vm.goTeacherStage(st) },
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (active) MaterialTheme.colorScheme.onPrimary else TutorTheme.colors.muted,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        when (session.stage) {
-            "diag" -> {
-                val diag = ui.curriculum.diagnostic
-                val item = diag.getOrNull(session.diagAt)
-                val q = item?.let { ui.curriculum.quiz.getOrNull(it.quizIndex) }
-                if (q != null) {
-                    item {
-                        Text(
-                            text = "Diagnostic ${session.diagAt + 1} / ${diag.size}",
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        LinearProgressIndicator(
-                            progress = { (session.diagAt + 1).toFloat() / diag.size.coerceAtLeast(1) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Text(q.question, style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(12.dp))
-                        q.options.forEachIndexed { idx, opt ->
-                            val picked = session.pickedOption == idx
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (picked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(
-                                    if (picked) 2.dp else 1.dp,
-                                    if (picked) MaterialTheme.colorScheme.primary else TutorTheme.colors.hairline,
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
-                                    .clickable { vm.pickTeacherOption(idx) },
-                            ) {
-                                Text(opt, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(14.dp))
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = { vm.advanceDiagnostic() },
-                            enabled = session.pickedOption != null,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Confirm Answer")
-                        }
-                    }
-                }
-            }
-
-            "diagDone" -> {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, TutorTheme.colors.hairline),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Diagnostic Complete!", style = MaterialTheme.typography.headlineSmall)
-                            Text(
-                                text = "Score: ${session.diagScore} / ${ui.curriculum.diagnostic.size}",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                text = "Your adaptive lesson order has been calibrated so we repair weak spots first and stretch your strongest pillars.",
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Button(onClick = { vm.exitTeacher() }) {
-                                Text("Go to My Personalized Plan")
-                            }
-                        }
-                    }
-                }
-            }
-
-            "teach1" -> {
-                item {
-                    Text(topic.title, style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(4.dp))
-                    topic.complexity?.let { cx ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = "Time: ${cx.time}  ·  Space: ${cx.space}" +
-                                    if (cx.why.isNotBlank()) "\n${cx.why}" else "",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(12.dp),
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
-                    }
-
-                    // Whiteboard front & center!
-                    WhiteboardPlayer(
-                        spec = topic.animation,
-                        chalkMode = ui.chalkMode,
-                        narrateEnabled = ui.narrateEnabled,
-                        prepActive = ui.prepActive,
-                        prepDone = ui.prepDone,
-                        prepTotal = ui.prepTotal,
-                        onToggleChalk = { vm.toggleChalkMode() },
-                        onToggleNarrate = { vm.toggleNarrate() },
-                        onPrepareLesson = { slides -> vm.prepareLessonAudio(slides) },
-                        onSpeak = { txt, done -> vm.speak(txt, onDone = done) },
-                        onStopSpeaking = { vm.stopSpeaking() },
-                    )
-                    Spacer(Modifier.height(12.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, TutorTheme.colors.hairline),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(topic.step1.title, style = MaterialTheme.typography.titleMedium)
-                            val body = if (hinglish && topic.step1.hinglish.isNotBlank()) topic.step1.hinglish else topic.step1.body
-                            Text(body, style = MaterialTheme.typography.bodyLarge)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { vm.speak(body) }) { Text("🔊 Explain Aloud") }
-                                TextButton(onClick = { vm.stopSpeaking() }) { Text("⏹ Stop") }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = { vm.goTeacherStage("check1") },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("I Followed — Ask Me a Cross-Question →")
-                    }
-                }
-            }
-
-            "check1" -> {
-                item {
-                    TeacherMcqCard(
-                        badge = "CROSS-QUESTION CHECK",
-                        question = topic.check.question,
-                        options = topic.check.options,
-                        correctIndex = topic.check.correctIndex,
-                        explanation = topic.check.explanation,
-                        picked = session.pickedOption,
-                        onPick = { vm.pickTeacherOption(it) },
-                        onContinue = { vm.afterCheck1() },
-                    )
-                }
-            }
-
-            "harder1" -> {
-                item {
-                    TeacherMcqCard(
-                        badge = "STRETCH FOLLOW-UP (BONUS)",
-                        question = topic.check.harder.question,
-                        options = topic.check.harder.options,
-                        correctIndex = topic.check.harder.correctIndex,
-                        explanation = topic.check.harder.explanation,
-                        picked = session.pickedOption,
-                        onPick = { vm.pickTeacherOption(it) },
-                        onContinue = { vm.afterHarder1() },
-                    )
-                }
-            }
-
-            "reteach1" -> {
-                item {
-                    Text("Let's Try a Different Angle", style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(8.dp))
-                    WhiteboardPlayer(
-                        spec = topic.check.altAnimation,
-                        chalkMode = ui.chalkMode,
-                        narrateEnabled = ui.narrateEnabled,
-                        prepActive = ui.prepActive,
-                        prepDone = ui.prepDone,
-                        prepTotal = ui.prepTotal,
-                        onToggleChalk = { vm.toggleChalkMode() },
-                        onToggleNarrate = { vm.toggleNarrate() },
-                        onPrepareLesson = { slides -> vm.prepareLessonAudio(slides) },
-                        onSpeak = { txt, done -> vm.speak(txt, onDone = done) },
-                        onStopSpeaking = { vm.stopSpeaking() },
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, TutorTheme.colors.hairline),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(topic.check.altTitle, style = MaterialTheme.typography.titleMedium)
-                            Text(topic.check.altBody, style = MaterialTheme.typography.bodyLarge)
-                            TextButton(onClick = { vm.speak(topic.check.altBody) }) { Text("🔊 Listen") }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = { vm.goTeacherStage("recheck1") },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Got the New Example — Re-Check Me →")
-                    }
-                }
-            }
-
-            "recheck1" -> {
-                item {
-                    TeacherMcqCard(
-                        badge = "FRESH RE-CHECK",
-                        question = topic.check.retry.question,
-                        options = topic.check.retry.options,
-                        correctIndex = topic.check.retry.correctIndex,
-                        explanation = topic.check.retry.explanation,
-                        picked = session.pickedOption,
-                        onPick = { vm.pickTeacherOption(it) },
-                        onContinue = { vm.afterRecheck1() },
-                    )
-                }
-            }
-
-            "simple1" -> {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = TutorTheme.colors.goldContainer,
-                        border = BorderStroke(1.dp, TutorTheme.colors.gold),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("CORE MEMORY ANCHOR", style = MaterialTheme.typography.labelSmall, color = TutorTheme.colors.goldInk)
-                            Text(topic.check.simple, style = MaterialTheme.typography.bodyLarge, color = TutorTheme.colors.goldInk)
-                            Text(
-                                text = "We'll schedule a quick revision tomorrow so this sticks cleanly.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TutorTheme.colors.goldInk,
-                            )
-                            Button(onClick = { vm.goTeacherStage("teach2") }) {
-                                Text("Continue to Step 2 →")
-                            }
-                        }
-                    }
-                }
-            }
-
-            "teach2" -> {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, TutorTheme.colors.hairline),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("STEP 2 · PRODUCTION INTERVIEW DEPTH", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            Text(topic.step2.title, style = MaterialTheme.typography.titleLarge)
-                            val body = if (hinglish && topic.step2.hinglish.isNotBlank()) topic.step2.hinglish else topic.step2.body
-                            Text(body, style = MaterialTheme.typography.bodyLarge)
-                            TextButton(onClick = { vm.speak(body) }) { Text("🔊 Explain Aloud") }
-                            Button(
-                                onClick = { vm.goTeacherStage("typed") },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text("Ready — Let Me Explain in My Own Words →")
-                            }
-                        }
-                    }
-                }
-            }
-
-            "typed", "retyped" -> {
-                item {
-                    val prompt = if (session.stage == "typed") topic.typed.prompt else topic.typed.retryPrompt
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, TutorTheme.colors.hairline),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("INTERVIEWER SPEAK / TYPE CHECK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            Text(prompt, style = MaterialTheme.typography.titleMedium)
-                            OutlinedTextField(
-                                value = session.typedText,
-                                onValueChange = { vm.updateTeacherTypedText(it) },
-                                label = { Text("Explain clearly as you would in an interview...") },
-                                minLines = 4,
+        // Main Stage Content
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .weight(1f),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            when (session.stage) {
+                "diag" -> {
+                    val diag = ui.curriculum.diagnostic
+                    val item = diag.getOrNull(session.diagAt)
+                    val q = item?.let { ui.curriculum.quiz.getOrNull(it.quizIndex) }
+                    if (q != null) {
+                        item {
+                            Text("Question ${session.diagAt + 1} of ${diag.size}", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = { (session.diagAt + 1).toFloat() / diag.size.coerceAtLeast(1) },
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Button(onClick = { vm.evaluateTypedRubric(false) }) {
-                                    Text("Check My Explanation")
+                            Spacer(Modifier.height(14.dp))
+                            Text(q.question, style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(12.dp))
+                            q.options.forEachIndexed { idx, opt ->
+                                val picked = session.pickedOption == idx
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (picked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(
+                                        if (picked) 2.dp else 1.dp,
+                                        if (picked) MaterialTheme.colorScheme.primary else TutorTheme.colors.hairline,
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp)
+                                        .clickable { vm.pickTeacherOption(idx) },
+                                ) {
+                                    Text(opt, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(14.dp))
                                 }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(
+                                    onClick = { vm.advanceDiagnostic() },
+                                    enabled = session.pickedOption != null,
+                                    modifier = Modifier.weight(1f),
+                                ) { Text("Confirm") }
                                 OutlinedButton(
                                     onClick = {
-                                        onRequestMic("teacher_typed") { spoken ->
-                                            vm.updateTeacherTypedText(spoken)
-                                        }
+                                        vm.pickTeacherOption(-1)
+                                        vm.advanceDiagnostic()
                                     },
-                                ) {
-                                    Text(if (ui.isListening && ui.listeningTarget == "teacher_typed") "⏹ Listening..." else "🎙 Speak Answer")
-                                }
-                                TextButton(onClick = { vm.evaluateTypedRubric(true) }) {
-                                    Text("Not sure")
-                                }
+                                ) { Text("Skip / Unsure") }
                             }
+                        }
+                    }
+                }
 
-                            session.typedEval?.let { ev ->
-                                HorizontalDivider()
+                "diagDone" -> {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, TutorTheme.colors.hairline),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Starting Map Ready", style = MaterialTheme.typography.headlineSmall)
                                 Text(
-                                    text = "Rubric Score: ${ev.hits}/${ev.total} (${if (ev.passed) "Passed!" else "Let's refine"})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (ev.passed) MaterialTheme.colorScheme.primary else TutorTheme.colors.rose,
+                                    text = "Calibrated ${session.diagScore} / ${ui.curriculum.diagnostic.size}",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
-                                ev.checks.forEach { chk ->
+                                Text(
+                                    text = "Your study order is personalized so you strengthen core pillars first and breeze past what you already know.",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Button(onClick = { vm.exitTeacher() }) { Text("Open My Study Plan") }
+                            }
+                        }
+                    }
+                }
+
+                // CHAPTER 1: Pure Video-Mode Whiteboard Intro (Why Learn This & Real-World Use Case + Prepare Lesson!)
+                "intro" -> {
+                    item {
+                        val useCaseText = if (hinglish && topic.useCaseHi.isNotBlank()) topic.useCaseHi else topic.useCaseEn.ifBlank { topic.goal }
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (ui.chalkMode) Color(0xFF0E1F1B) else Color(0xFFFCFBF7),
+                            border = BorderStroke(1.2.dp, if (ui.chalkMode) Color(0xFF285046) else Color(0xFFDCD8CC)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            val ink = if (ui.chalkMode) Color(0xFFF2F7F5) else Color(0xFF172126)
+                            val accent = if (ui.chalkMode) Color(0xFF34D399) else Color(0xFF0C5B4C)
+                            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("CHAPTER 1 · WHY & REAL-WORLD USE CASE", style = MaterialTheme.typography.labelSmall, color = accent)
+                                Text(topic.title, style = MaterialTheme.typography.headlineSmall, color = ink)
+                                Text(useCaseText, style = MaterialTheme.typography.bodyLarge, color = ink)
+                                if (topic.linkedDsa.isNotEmpty()) {
                                     Text(
-                                        text = "${if (chk.hit) "✓" else "○"} ${chk.label}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (chk.hit) MaterialTheme.colorScheme.primary else TutorTheme.colors.muted,
+                                        text = "DSA Implementations covered: ${topic.linkedDsa.joinToString(" · ")}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = accent,
                                     )
                                 }
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = TutorTheme.colors.surface2,
-                                    modifier = Modifier.fillMaxWidth(),
+                                HorizontalDivider(color = accent.copy(alpha = 0.25f))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Column(modifier = Modifier.padding(12.dp)) {
-                                        Text("Model Answer:", style = MaterialTheme.typography.labelMedium)
-                                        Text(topic.typed.modelAnswer, style = MaterialTheme.typography.bodyMedium)
+                                    Button(onClick = { vm.speak(useCaseText) }) {
+                                        Icon(AppIcons.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Listen to Intro")
+                                    }
+                                    OutlinedButton(onClick = { vm.prepareLessonAudio(allDeterministicSlides) }) {
+                                        Icon(AppIcons.Bolt, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = if (ui.prepActive) "Caching ${ui.prepDone}/${ui.prepTotal}" else "Prepare Lesson Offline",
+                                            color = ink,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = { vm.goTeacherStage("teach1") },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Start Interactive Whiteboard Lesson")
+                        }
+                    }
+                }
+
+                // CHAPTER 2: MAX-SPACE Live Marker-Drawing Whiteboard!
+                "teach1" -> {
+                    item {
+                        WhiteboardPlayer(
+                            spec = topic.animation,
+                            hinglish = hinglish,
+                            chalkMode = ui.chalkMode,
+                            narrateEnabled = ui.narrateEnabled,
+                            speechRate = ui.progress.speechRate,
+                            prepActive = ui.prepActive,
+                            prepDone = ui.prepDone,
+                            prepTotal = ui.prepTotal,
+                            autoPlayOnStart = false,
+                            onToggleChalk = { vm.toggleChalkMode() },
+                            onToggleNarrate = { vm.toggleNarrate() },
+                            onCycleSpeed = { vm.cycleSpeechRate() },
+                            onToggleFullscreen = { vm.openFullscreenBoard(topic.animation) },
+                            onPrepareLesson = { vm.prepareLessonAudio(allDeterministicSlides) },
+                            onSpeak = { txt, done -> vm.speak(txt, onDone = done) },
+                            onStopSpeaking = { vm.stopSpeaking() },
+                        )
+
+                        Spacer(Modifier.height(10.dp))
+
+                        // Collapsible Step 1 Notes so Whiteboard owns maximum screen space!
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, TutorTheme.colors.hairline),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showStep1Notes = !showStep1Notes },
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(topic.step1.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        text = if (showStep1Notes) "Hide Notes" else "Read Notes",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                if (showStep1Notes) {
+                                    val body = if (hinglish && topic.step1.hinglish.isNotBlank()) topic.step1.hinglish else topic.step1.body
+                                    Text(body, style = MaterialTheme.typography.bodyMedium)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = { vm.speak(body) }) { Text("Listen") }
+                                        TextButton(onClick = { vm.stopSpeaking() }) { Text("Stop") }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = { vm.goTeacherStage("check1") },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("I Followed — Test My Understanding")
+                        }
+                    }
+                }
+
+                "check1" -> {
+                    item {
+                        TeacherMcqCard(
+                            badge = "CHAPTER 3 · KNOWLEDGE CHECK",
+                            question = topic.check.question,
+                            options = topic.check.options,
+                            correctIndex = topic.check.correctIndex,
+                            explanation = topic.check.explanation,
+                            picked = session.pickedOption,
+                            onListen = { vm.speak("${topic.check.question}. ${topic.check.explanation}") },
+                            onStop = { vm.stopSpeaking() },
+                            onPick = { vm.pickTeacherOption(it) },
+                            onContinue = { vm.afterCheck1() },
+                        )
+                    }
+                }
+
+                "harder1" -> {
+                    item {
+                        TeacherMcqCard(
+                            badge = "INTERVIEW STRETCH FOLLOW-UP",
+                            question = topic.check.harder.question,
+                            options = topic.check.harder.options,
+                            correctIndex = topic.check.harder.correctIndex,
+                            explanation = topic.check.harder.explanation,
+                            picked = session.pickedOption,
+                            onListen = { vm.speak(topic.check.harder.question) },
+                            onStop = { vm.stopSpeaking() },
+                            onPick = { vm.pickTeacherOption(it) },
+                            onContinue = { vm.afterHarder1() },
+                        )
+                    }
+                }
+
+                "reteach1" -> {
+                    item {
+                        WhiteboardPlayer(
+                            spec = topic.check.altAnimation,
+                            hinglish = hinglish,
+                            chalkMode = ui.chalkMode,
+                            narrateEnabled = ui.narrateEnabled,
+                            speechRate = ui.progress.speechRate,
+                            prepActive = ui.prepActive,
+                            prepDone = ui.prepDone,
+                            prepTotal = ui.prepTotal,
+                            onToggleChalk = { vm.toggleChalkMode() },
+                            onToggleNarrate = { vm.toggleNarrate() },
+                            onCycleSpeed = { vm.cycleSpeechRate() },
+                            onToggleFullscreen = { vm.openFullscreenBoard(topic.check.altAnimation) },
+                            onPrepareLesson = { slides -> vm.prepareLessonAudio(slides) },
+                            onSpeak = { txt, done -> vm.speak(txt, onDone = done) },
+                            onStopSpeaking = { vm.stopSpeaking() },
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, TutorTheme.colors.hairline),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(topic.check.altTitle, style = MaterialTheme.typography.titleMedium)
+                                val altTxt = if (hinglish && topic.check.altBodyHi.isNotBlank()) topic.check.altBodyHi else topic.check.altBody
+                                Text(altTxt, style = MaterialTheme.typography.bodyLarge)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { vm.speak(altTxt) }) { Text("Listen") }
+                                    TextButton(onClick = { vm.stopSpeaking() }) { Text("Stop") }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = { vm.goTeacherStage("recheck1") }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Got the New Example — Re-Check Me")
+                        }
+                    }
+                }
+
+                "recheck1" -> {
+                    item {
+                        TeacherMcqCard(
+                            badge = "FRESH RE-CHECK",
+                            question = topic.check.retry.question,
+                            options = topic.check.retry.options,
+                            correctIndex = topic.check.retry.correctIndex,
+                            explanation = topic.check.retry.explanation,
+                            picked = session.pickedOption,
+                            onListen = { vm.speak(topic.check.retry.question) },
+                            onStop = { vm.stopSpeaking() },
+                            onPick = { vm.pickTeacherOption(it) },
+                            onContinue = { vm.afterRecheck1() },
+                        )
+                    }
+                }
+
+                "simple1" -> {
+                    item {
+                        val simpleTxt = if (hinglish && topic.check.simpleHi.isNotBlank()) topic.check.simpleHi else topic.check.simple
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = TutorTheme.colors.goldContainer,
+                            border = BorderStroke(1.dp, TutorTheme.colors.gold),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("CORE MEMORY ANCHOR", style = MaterialTheme.typography.labelSmall, color = TutorTheme.colors.goldInk)
+                                Text(simpleTxt, style = MaterialTheme.typography.bodyLarge, color = TutorTheme.colors.goldInk)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { vm.speak(simpleTxt) }) { Text("Listen") }
+                                    Button(onClick = { vm.goTeacherStage("teach2") }) { Text("Continue to Java & DSA") }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // CHAPTER 4: Java Implementation, Complexity (after intuition!), & Linked DSA Problems
+                "teach2" -> {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, TutorTheme.colors.hairline),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("CHAPTER 4 · JAVA & PRODUCTION DEPTH", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(topic.step2.title, style = MaterialTheme.typography.titleLarge)
+                                val body = if (hinglish && topic.step2.hinglish.isNotBlank()) topic.step2.hinglish else topic.step2.body
+                                Text(body, style = MaterialTheme.typography.bodyLarge)
+                                topic.complexity?.let { cx ->
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            text = "Time: ${cx.time}  ·  Space: ${cx.space}" +
+                                                if (cx.why.isNotBlank()) "\n${cx.why}" else "",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(12.dp),
+                                        )
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = { vm.afterTypedStage() }) {
-                                        Text("Continue →")
+                                    TextButton(onClick = { vm.speak(body) }) { Text("Listen") }
+                                    TextButton(onClick = { vm.stopSpeaking() }) { Text("Stop") }
+                                }
+                            }
+                        }
+
+                        if (topic.linkedDsa.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, TutorTheme.colors.hairline),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("DSA IMPLEMENTATIONS FOR THIS TOPIC", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    topic.linkedDsa.forEach { dsaQ ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(dsaQ, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                if (JavaWalkthroughCatalog.forQuestion(dsaQ) != null) {
+                                                    TextButton(onClick = { vm.openJavaWalkthrough(dsaQ) }) { Text("Live Java") }
+                                                }
+                                                TextButton(onClick = { vm.openPaperScannerFor(dsaQ) }) { Text("Scan") }
+                                            }
+                                        }
                                     }
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = { vm.goTeacherStage("typed") }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Continue to Chapter 5 — Explain in Your Own Words")
+                        }
+                    }
+                }
+
+                "typed", "retyped" -> {
+                    item {
+                        val prompt = if (session.stage == "typed") topic.typed.prompt else topic.typed.retryPrompt
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, TutorTheme.colors.hairline),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("CHAPTER 5 · SPEAK / TYPE INTERVIEW CHECK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(prompt, style = MaterialTheme.typography.titleMedium)
+                                OutlinedTextField(
+                                    value = session.typedText,
+                                    onValueChange = { vm.updateTeacherTypedText(it) },
+                                    label = { Text("Explain clearly as you would to an interviewer...") },
+                                    minLines = 4,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Button(onClick = { vm.evaluateTypedRubric(false) }) { Text("Check Answer") }
                                     OutlinedButton(
-                                        onClick = { vm.requestAiRubricCritique() },
-                                        enabled = !session.aiCritiqueBusy,
+                                        onClick = {
+                                            onRequestMic("teacher_typed") { spoken -> vm.updateTeacherTypedText(spoken) }
+                                        },
                                     ) {
-                                        Text(if (session.aiCritiqueBusy) "Grading..." else "✨ AI Critique")
+                                        Icon(AppIcons.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(if (ui.isListening && ui.listeningTarget == "teacher_typed") "Stop Mic" else "Speak")
+                                    }
+                                    TextButton(onClick = { vm.evaluateTypedRubric(true) }) { Text("Not sure") }
+                                }
+
+                                session.typedEval?.let { ev ->
+                                    HorizontalDivider()
+                                    Text(
+                                        text = "Rubric Score: ${ev.hits}/${ev.total} (${if (ev.passed) "Passed" else "Needs refinement"})",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (ev.passed) MaterialTheme.colorScheme.primary else TutorTheme.colors.rose,
+                                    )
+                                    ev.checks.forEach { chk ->
+                                        Text(
+                                            text = "${if (chk.hit) "✓" else "○"} ${chk.label}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (chk.hit) MaterialTheme.colorScheme.primary else TutorTheme.colors.muted,
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = TutorTheme.colors.surface2,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Text("Model Answer:", style = MaterialTheme.typography.labelMedium)
+                                            Text(topic.typed.modelAnswer, style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { vm.afterTypedStage() }) { Text("Continue") }
+                                        OutlinedButton(
+                                            onClick = { vm.requestAiRubricCritique() },
+                                            enabled = !session.aiCritiqueBusy,
+                                        ) {
+                                            Text(if (session.aiCritiqueBusy) "Grading..." else "AI Critique")
+                                        }
+                                    }
+                                    if (session.aiCritique.isNotBlank()) {
+                                        RichFormattedText(raw = session.aiCritique, baseStyle = MaterialTheme.typography.bodyMedium)
                                     }
                                 }
-                                if (session.aiCritique.isNotBlank()) {
-                                    Text(session.aiCritique, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+
+                "reteach2" -> {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, TutorTheme.colors.hairline),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("ANOTHER CONCRETE EXAMPLE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(topic.typed.altExample, style = MaterialTheme.typography.bodyLarge)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { vm.speak(topic.typed.altExample) }) { Text("Listen") }
+                                    Button(onClick = { vm.goTeacherStage("retyped") }) { Text("Try Explaining Again") }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            "reteach2" -> {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, TutorTheme.colors.hairline),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("ANOTHER CONCRETE EXAMPLE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            Text(topic.typed.altExample, style = MaterialTheme.typography.bodyLarge)
-                            Button(onClick = { vm.goTeacherStage("retyped") }) {
-                                Text("Try Explaining Once More →")
-                            }
-                        }
-                    }
-                }
-            }
-
-            "practice" -> {
-                item {
-                    val linkedDay = ui.curriculum.allDays.firstOrNull { it.id == topic.day }
-                    val q = linkedDay?.dsa?.firstOrNull() ?: "Two Sum"
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, TutorTheme.colors.hairline),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("APPLY IT NOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            Text("Linked Interview Drill: $q", style = MaterialTheme.typography.titleLarge)
-                            Text("Try writing your Java solution on paper and scanning it with Red-Pen Review, or finish the session to save your mastery score.", style = MaterialTheme.typography.bodyMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { vm.goTeacherStage("summary") }) {
-                                    Text("Finish & Save Mastery ✓")
-                                }
-                                OutlinedButton(onClick = {
-                                    vm.goTeacherStage("summary")
-                                    vm.openPaperScannerFor(q)
-                                }) {
-                                    Text("📷 Scan Paper")
+                "practice" -> {
+                    item {
+                        val linkedDay = ui.curriculum.allDays.firstOrNull { it.id == topic.day }
+                        val q = topic.linkedDsa.firstOrNull() ?: linkedDay?.dsa?.firstOrNull() ?: "Two Sum"
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, TutorTheme.colors.hairline),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("APPLY IT NOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text("Linked Drill: $q", style = MaterialTheme.typography.titleLarge)
+                                Text("Write your Java solution on paper and scan it with Red-Pen Review, or finish the session to update your Competency Graph.", style = MaterialTheme.typography.bodyMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = { vm.goTeacherStage("summary") }) { Text("Finish & Save Mastery") }
+                                    OutlinedButton(onClick = {
+                                        vm.goTeacherStage("summary")
+                                        vm.openPaperScannerFor(q)
+                                    }) { Text("Scan Paper") }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            else -> {
-                // summary
-                item {
-                    val m = AdaptiveEngine.masteryOf(ui.progress, topic.id)
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("SESSION SAVED ✓", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            Text(topic.title, style = MaterialTheme.typography.headlineSmall)
-                            Text(
-                                text = "Mastery: ${m.score}% · ${AdaptiveEngine.statusLabel(m)}",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                text = "Next review due: ${m.due.ifBlank { "scheduled" }}. Competency Graph updated!",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TutorTheme.colors.muted,
-                            )
-                            Button(onClick = { vm.exitTeacher() }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Back to Today's Plan")
+                else -> {
+                    item {
+                        val m = AdaptiveEngine.masteryOf(ui.progress, topic.id)
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("SESSION SAVED", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(topic.title, style = MaterialTheme.typography.headlineSmall)
+                                Text(
+                                    text = "Mastery: ${m.score}% · ${AdaptiveEngine.statusLabel(m)}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = "Next review due: ${m.due.ifBlank { "scheduled" }}. Competency Intelligence Graph updated.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TutorTheme.colors.muted,
+                                )
+                                Button(onClick = { vm.exitTeacher() }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Back to Study Plan")
+                                }
                             }
                         }
                     }
@@ -1474,6 +1774,8 @@ private fun TeacherMcqCard(
     correctIndex: Int,
     explanation: String,
     picked: Int?,
+    onListen: () -> Unit,
+    onStop: () -> Unit,
     onPick: (Int) -> Unit,
     onContinue: () -> Unit,
 ) {
@@ -1484,7 +1786,17 @@ private fun TeacherMcqCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(badge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(badge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = onListen) { Text("Listen") }
+                    TextButton(onClick = onStop) { Text("Stop") }
+                }
+            }
             Text(question, style = MaterialTheme.typography.titleMedium)
             options.forEachIndexed { idx, opt ->
                 val isChosen = picked == idx
@@ -1518,14 +1830,12 @@ private fun TeacherMcqCard(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = (if (picked == correctIndex) "✓ Correct! " else "Not quite — ") + explanation,
+                        text = (if (picked == correctIndex) "Correct — " else "Not quite — ") + explanation,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(12.dp),
                     )
                 }
-                Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
-                    Text("Continue →")
-                }
+                Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) { Text("Continue") }
             }
         }
     }
@@ -1536,7 +1846,12 @@ private fun CoursePlanScreen(
     ui: PrepBoardUiState,
     vm: PrepBoardViewModel,
 ) {
-    var selectedWeek by remember { mutableIntStateOf(1) }
+    val defaultWeek = remember(ui.progress, ui.curriculum) {
+        val nextId = AdaptiveEngine.nextUnfinishedDayId(ui.progress, ui.curriculum.allDays.size.coerceAtLeast(1))
+        (nextId / 7 + 1).coerceIn(1, ui.curriculum.weeks.size.coerceAtLeast(1))
+    }
+    var selectedWeek by remember { mutableIntStateOf(defaultWeek) }
+    var confirmReset by remember { mutableStateOf(false) }
     val weeks = ui.curriculum.weeks
     val activeWeek = weeks.firstOrNull { it.weekNumber == selectedWeek } ?: weeks.firstOrNull()
 
@@ -1552,9 +1867,12 @@ private fun CoursePlanScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedButton(onClick = { vm.openLearnView(LearnView.HUB) }) {
-                    Text("← Hub")
+                    Icon(AppIcons.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Hub")
                 }
                 Text("56-Day Roadmap", style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = { confirmReset = true }) { Text("Reset") }
             }
         }
 
@@ -1567,6 +1885,7 @@ private fun CoursePlanScreen(
             ) {
                 weeks.forEach { w ->
                     val sel = w.weekNumber == selectedWeek
+                    val wDone = w.days.count { ui.progress.done[it.id.toString()] == true }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
@@ -1574,7 +1893,7 @@ private fun CoursePlanScreen(
                         modifier = Modifier.clickable { selectedWeek = w.weekNumber },
                     ) {
                         Text(
-                            text = "Week ${w.weekNumber}",
+                            text = "W${w.weekNumber} ($wDone/${w.days.size})",
                             style = MaterialTheme.typography.labelLarge,
                             color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
@@ -1608,10 +1927,10 @@ private fun CoursePlanScreen(
                             color = if (done) MaterialTheme.colorScheme.primary else TutorTheme.colors.surface2,
                         ) {
                             Text(
-                                text = if (done) "✓" else "D${day.day}",
-                                style = MaterialTheme.typography.labelLarge,
+                                text = if (done) "Done" else "D${day.day}",
+                                style = MaterialTheme.typography.labelMedium,
                                 color = if (done) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -1622,11 +1941,28 @@ private fun CoursePlanScreen(
                                 color = TutorTheme.colors.muted,
                             )
                         }
-                        Text("›", style = MaterialTheme.typography.titleLarge, color = TutorTheme.colors.muted)
+                        Icon(AppIcons.ChevronRight, contentDescription = null, tint = TutorTheme.colors.muted, modifier = Modifier.size(18.dp))
                     }
                 }
             }
         }
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset 56-Day Roadmap?") },
+            text = { Text("Clears completed day checkmarks, checklists, and day notes.") },
+            confirmButton = {
+                Button(onClick = {
+                    vm.resetCourseDaysProgress()
+                    confirmReset = false
+                }) { Text("Reset") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text("Cancel") }
+            },
+        )
     }
 }
 
@@ -1644,7 +1980,7 @@ private fun CourseDayDetailScreen(
         listOf(
             "Complete DSA problem(s) in Java & state Big-O aloud",
             "Review backend concept: ${day.backend}",
-            "Produce today's tangible output: ${day.output}",
+            "Produce today's output: ${day.output}",
         )
     }
 
@@ -1659,8 +1995,12 @@ private fun CourseDayDetailScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(onClick = { vm.closeCourseDay() }) { Text("← Back") }
-                Button(onClick = { vm.startTeacherForDay(day.id) }) { Text("🎓 Open Teacher") }
+                OutlinedButton(onClick = { vm.closeCourseDay() }) {
+                    Icon(AppIcons.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Back")
+                }
+                Button(onClick = { vm.startTeacherForDay(day.id) }) { Text("Open Video Lesson") }
             }
         }
 
@@ -1673,17 +2013,15 @@ private fun CourseDayDetailScreen(
             if (link != null) {
                 Spacer(Modifier.height(10.dp))
                 OutlinedButton(onClick = { vm.openArticleReader(link.title, link.url, day.backend) }) {
-                    Text("📖 Read \"${link.title}\" Inside App")
+                    Icon(AppIcons.BookOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Read \"${link.title}\" in App")
                 }
             }
         }
 
-        item {
-            Text("Today's DSA Problems", style = MaterialTheme.typography.titleMedium)
-        }
-        items(day.dsa) { q ->
-            DsaProblemCard(question = q, ui = ui, vm = vm)
-        }
+        item { Text("Today's DSA Problems", style = MaterialTheme.typography.titleMedium) }
+        items(day.dsa) { q -> DsaProblemCard(question = q, ui = ui, vm = vm) }
 
         item {
             Surface(
@@ -1714,7 +2052,7 @@ private fun CourseDayDetailScreen(
             OutlinedTextField(
                 value = noteDraft,
                 onValueChange = { noteDraft = it },
-                label = { Text("Your Week ${day.week} · Day ${day.day} notes & takeaways") },
+                label = { Text("Your Week ${day.week} · Day ${day.day} notes") },
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -1722,7 +2060,7 @@ private fun CourseDayDetailScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = { vm.saveDayNote(day.id, noteDraft) }) { Text("Save Notes") }
                 Button(onClick = { vm.toggleDayDone(day.id) }) {
-                    Text(if (done) "✓ Day Complete" else "Mark Day Complete")
+                    Text(if (done) "Day Complete" else "Mark Day Complete")
                 }
             }
         }
@@ -1736,6 +2074,56 @@ private fun WhiteboardsGalleryScreen(
 ) {
     val activeTopic = ui.galleryTopicId?.let { id -> ui.curriculum.topics.firstOrNull { it.id == id } }
 
+    if (activeTopic != null) {
+        val activeSpec = if (ui.galleryAlt) activeTopic.check.altAnimation else activeTopic.animation
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Ultra-slim header so Whiteboard fills maximum height!
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    IconButton(onClick = { vm.openGalleryTopic(null) }) {
+                        Icon(AppIcons.ArrowBack, contentDescription = "Back", modifier = Modifier.size(22.dp))
+                    }
+                    Text(activeTopic.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(onClick = { vm.toggleGalleryAlt() }) {
+                    Text(if (ui.galleryAlt) "Primary" else "Alternate")
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(10.dp),
+            ) {
+                WhiteboardPlayer(
+                    spec = activeSpec,
+                    hinglish = ui.progress.hinglish,
+                    chalkMode = ui.chalkMode,
+                    narrateEnabled = ui.narrateEnabled,
+                    speechRate = ui.progress.speechRate,
+                    prepActive = ui.prepActive,
+                    prepDone = ui.prepDone,
+                    prepTotal = ui.prepTotal,
+                    isFullscreen = false,
+                    onToggleChalk = { vm.toggleChalkMode() },
+                    onToggleNarrate = { vm.toggleNarrate() },
+                    onCycleSpeed = { vm.cycleSpeechRate() },
+                    onToggleFullscreen = { vm.openFullscreenBoard(activeSpec) },
+                    onPrepareLesson = { slides -> vm.prepareLessonAudio(slides) },
+                    onSpeak = { txt, done -> vm.speak(txt, onDone = done) },
+                    onStopSpeaking = { vm.stopSpeaking() },
+                )
+            }
+        }
+        return
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -1747,63 +2135,39 @@ private fun WhiteboardsGalleryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
-                    onClick = {
-                        if (activeTopic != null) vm.openGalleryTopic(null) else vm.openLearnView(LearnView.HUB)
-                    },
-                ) {
-                    Text(if (activeTopic != null) "← Gallery" else "← Hub")
+                OutlinedButton(onClick = { vm.openLearnView(LearnView.HUB) }) {
+                    Icon(AppIcons.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Hub")
                 }
                 Text("Whiteboards (${ui.curriculum.topics.size * 2})", style = MaterialTheme.typography.titleLarge)
             }
         }
-
-        if (activeTopic != null) {
-            item {
+        items(ui.curriculum.topics, key = { it.id }) { topic ->
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, TutorTheme.colors.hairline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { vm.openGalleryTopic(topic.id) },
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(activeTopic.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = { vm.toggleGalleryAlt() }) {
-                        Text(if (ui.galleryAlt) "Primary Board" else "Alternate Board")
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                WhiteboardPlayer(
-                    spec = if (ui.galleryAlt) activeTopic.check.altAnimation else activeTopic.animation,
-                    chalkMode = ui.chalkMode,
-                    narrateEnabled = ui.narrateEnabled,
-                    prepActive = ui.prepActive,
-                    prepDone = ui.prepDone,
-                    prepTotal = ui.prepTotal,
-                    onToggleChalk = { vm.toggleChalkMode() },
-                    onToggleNarrate = { vm.toggleNarrate() },
-                    onPrepareLesson = { slides -> vm.prepareLessonAudio(slides) },
-                    onSpeak = { txt, done -> vm.speak(txt, onDone = done) },
-                    onStopSpeaking = { vm.stopSpeaking() },
-                )
-            }
-        } else {
-            items(ui.curriculum.topics, key = { it.id }) { topic ->
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, TutorTheme.colors.hairline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { vm.openGalleryTopic(topic.id) },
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(AppIcons.Chalkboard, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(topic.pillar.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         Text(topic.title, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            text = "${topic.animation.title} (${topic.animation.frames.size} slides) + Alt",
+                            text = "${topic.animation.title} (${topic.animation.frames.size} slides) + Alternate",
                             style = MaterialTheme.typography.bodySmall,
                             color = TutorTheme.colors.muted,
                         )
                     }
+                    Icon(AppIcons.ChevronRight, contentDescription = null, tint = TutorTheme.colors.muted, modifier = Modifier.size(18.dp))
                 }
             }
         }
