@@ -19,6 +19,7 @@ data class CurriculumData(
     val designFramework: List<DesignStep> = emptyList(),
     val emergency14Day: List<EmergencyDayPlan> = emptyList(),
     val bigOCheatSheet: List<BigOConstraintRow> = emptyList(),
+    val dsaStatements: Map<String, DsaStatementItem> = emptyMap(),
 ) {
     val allDays: List<CourseDay>
         get() = weeks.flatMap { it.days }
@@ -228,4 +229,11 @@ data class DesignStep(
 data class EmergencyDayPlan(
     val days: String,
     val plan: String,
+)
+
+@Serializable
+data class DsaStatementItem(
+    val statement: String,
+    val example: String,
+    val constraints: String = "",
 )

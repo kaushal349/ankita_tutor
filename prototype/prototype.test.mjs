@@ -771,6 +771,61 @@ test("Learn Hub starts with Today's Goals and 4 Focus Tracks (guided, dsa, javac
   assert.ok(beHtml.includes("Spring Boot") && beHtml.includes("MySQL"), "Backend track renders Backend topics");
 });
 
+test("All 83 DSA problems have real full problem statements, examples & constraints (including Climbing Stairs)", () => {
+  const { sandbox } = loadPrototypeHarness();
+  const allQs = sandbox.__get("ALL_DSA_QUESTIONS");
+  assert.equal(allQs.length, 83, "83 real coding problems (excluding mock interview rows)");
+  assert.ok(allQs.includes("Climbing Stairs"), "Climbing Stairs is in Paper Scan selector");
+
+  for (const q of allQs) {
+    const det = sandbox.dsaDetailFor(q);
+    assert.ok(det.statement && det.statement.length > 40, `Real statement for ${q}`);
+    assert.equal(/^Solve "/.test(det.statement), false, `No generic placeholder for ${q}: ${det.statement}`);
+    assert.ok(det.example && det.example.length > 8, `Real example for ${q}`);
+    assert.ok(det.constraints && det.constraints.length > 8, `Real constraints for ${q}`);
+  }
+
+  const cs = sandbox.dsaDetailFor("Climbing Stairs");
+  assert.match(cs.statement, /staircase.*1 step or 2 steps/i);
+  assert.match(cs.example, /n = 3/);
+});
+
+test("Paper Scan detects missing Time & Space Complexity and runs Voice Complexity Follow-Up", async () => {
+  const { sandbox } = loadPrototypeHarness();
+  sandbox.__set("scanState.imageDataUrl", "data:image/jpeg;base64,/9j/4AAQ");
+
+  // 1) Buggy sample (missing Time & Space on paper) -> triggers Missing Complexity voice card
+  sandbox.__set("scanState.sampleKind", "buggy");
+  sandbox.__set("S.hinglish", false);
+  await sandbox.analyzeScannedCode();
+  const resBuggy = sandbox.__get("scanState.result");
+  assert.equal(resBuggy.timeComplexityWritten, false);
+  assert.equal(resBuggy.spaceComplexityWritten, false);
+  assert.match(resBuggy.complexityPrompt, /Time and Space Complexity/i);
+  sandbox.openPaperScan("Two Sum");
+  sandbox.__set("scanState.result", resBuggy);
+  sandbox.render();
+  const html = sandbox.document.getElementById("screen").innerHTML;
+  assert.ok(html.includes("Missing on Paper: Time &amp; Space Complexity"), "Shows missing complexity follow-up card");
+  assert.ok(html.includes("Speak Complexity"), "Shows voice mic button for complexity answer");
+
+  // 2) Submitting accurate spoken complexity answer verifies and boosts Competency Graph Big-O axis
+  const beforeBigO = sandbox.__get("S.competencyGraph.axes.complexity");
+  sandbox.document.getElementById("complexityAnsBox").value = "Time is O(n) and Space is O(n)";
+  await sandbox.submitComplexityAnswer();
+  assert.equal(sandbox.__get("scanState.complexityVerified"), true);
+  assert.ok(sandbox.__get("S.competencyGraph.axes.complexity") > beforeBigO, "Big-O competency axis increased");
+
+  // 3) Clean sample (includes Time O(n), Space O(n) on paper) -> no missing complexity prompt
+  sandbox.__set("scanState.sampleKind", "clean");
+  await sandbox.analyzeScannedCode();
+  const resClean = sandbox.__get("scanState.result");
+  assert.equal(resClean.timeComplexityWritten, true);
+  assert.equal(resClean.spaceComplexityWritten, true);
+  assert.equal(resClean.complexityPrompt, "");
+});
+
+
 
 
 

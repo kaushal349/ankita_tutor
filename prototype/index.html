@@ -8108,8 +8108,426 @@ const CURRICULUM = {
       "complexity": "O(log n) or O(1)",
       "pattern": "Binary Search on Answer, Math, Bitwise"
     }
-  ]
-};
+  ],
+  "dsaStatements": {
+    "Contains Duplicate": {
+      "statement": "Given an integer array nums, return true if any value appears at least twice in the array, and return false if every element is distinct.",
+      "example": "Input: nums = [1, 2, 3, 1]\nOutput: true",
+      "constraints": "1 <= nums.length <= 10^5 · -10^9 <= nums[i] <= 10^9 · target O(n) time, O(n) space."
+    },
+    "Valid Anagram": {
+      "statement": "Given two strings s and t, return true if t is an anagram of s (contains the exact same characters with the exact same frequencies), and false otherwise.",
+      "example": "Input: s = \"anagram\", t = \"nagaram\"\nOutput: true",
+      "constraints": "1 <= s.length, t.length <= 5*10^4 · clarify lowercase ASCII vs Unicode."
+    },
+    "Two Sum": {
+      "statement": "Given an integer array nums and an integer target, return the indices of the two numbers that add up to target. You may assume exactly one valid solution exists, and you cannot use the same element twice.",
+      "example": "Input: nums = [2, 7, 11, 15], target = 9\nOutput: [0, 1]  // nums[0] + nums[1] == 9",
+      "constraints": "2 <= nums.length <= 10^4 · negatives & duplicates possible · aim for O(n) time."
+    },
+    "Group Anagrams": {
+      "statement": "Given an array of strings strs, group the anagrams together in any order. Two strings are anagrams if rearranging the letters of one produces the other.",
+      "example": "Input: [\"eat\",\"tea\",\"tan\",\"ate\",\"nat\",\"bat\"]\nOutput: [[\"bat\"],[\"nat\",\"tan\"],[\"ate\",\"eat\",\"tea\"]]",
+      "constraints": "1 <= strs.length <= 10^4 · 0 <= strs[i].length <= 100 · lowercase English letters."
+    },
+    "Top K Frequent Elements": {
+      "statement": "Given an integer array nums and an integer k, return the k most frequent elements in any order. Your algorithm must run in better than O(n log n) time.",
+      "example": "Input: nums = [1, 1, 1, 2, 2, 3], k = 2\nOutput: [1, 2]",
+      "constraints": "1 <= nums.length <= 10^5 · 1 <= k <= number of unique elements · unique answer guaranteed."
+    },
+    "Product of Array Except Self": {
+      "statement": "Given an integer array nums, return an array answer such that answer[i] equals the product of all elements of nums except nums[i]. You must write an O(n) algorithm WITHOUT using division.",
+      "example": "Input: nums = [1, 2, 3, 4]\nOutput: [24, 12, 8, 6]",
+      "constraints": "2 <= nums.length <= 10^5 · product fits in 32-bit int · O(1) extra space follow-up."
+    },
+    "Valid Sudoku": {
+      "statement": "Determine if a partially filled 9x9 Sudoku board is valid. Each row, each column, and each of the nine 3x3 sub-boxes must contain the digits 1-9 without repetition (empty cells are '.'). Only filled cells need to be validated.",
+      "example": "Input: 9x9 char[][] board with digits '1'-'9' and '.'\nOutput: true if no row/col/3x3 box has duplicate digits, else false",
+      "constraints": "board.length == 9 · board[i].length == 9 · box index = (r / 3) * 3 + (c / 3)."
+    },
+    "Longest Consecutive Sequence": {
+      "statement": "Given an unsorted array of integers nums, return the length of the longest sequence of consecutive integers (e.g. 1, 2, 3, 4). You must write an algorithm that runs in O(n) time.",
+      "example": "Input: nums = [100, 4, 200, 1, 3, 2]\nOutput: 4  // sequence [1, 2, 3, 4]",
+      "constraints": "0 <= nums.length <= 10^5 · duplicates possible · only start counting when (x - 1) is NOT in HashSet."
+    },
+    "Encode and Decode Strings": {
+      "statement": "Design an algorithm to encode a list of strings into a single string, and decode that single string back to the exact original list of strings. Strings may contain ANY possible characters including delimiters, numbers, spaces, or empty strings.",
+      "example": "Input: [\"hello\", \"world#2\", \"\"]\nEncoded: \"5#hello7#world#20#\" -> Decoded: [\"hello\", \"world#2\", \"\"]",
+      "constraints": "0 <= strs.length <= 200 · any ASCII/UTF-8 characters allowed · length-prefix framing."
+    },
+    "Valid Palindrome": {
+      "statement": "Given a string s, return true if it is a palindrome after converting all uppercase letters to lowercase and removing all non-alphanumeric characters, or false otherwise.",
+      "example": "Input: s = \"A man, a plan, a canal: Panama\"\nOutput: true  // \"amanaplanacanalpanama\"",
+      "constraints": "1 <= s.length <= 2*10^5 · solve in O(n) time and O(1) extra space with two pointers."
+    },
+    "Two Sum II": {
+      "statement": "Given a 1-indexed array of integers numbers sorted in non-decreasing order, find two numbers that add up to target and return their 1-based indices [index1, index2]. You must use only O(1) extra space.",
+      "example": "Input: numbers = [2, 7, 11, 15], target = 9\nOutput: [1, 2]",
+      "constraints": "2 <= numbers.length <= 3*10^4 · sorted input · O(n) time, O(1) space."
+    },
+    "3Sum": {
+      "statement": "Given an integer array nums, return all unique triplets [nums[i], nums[j], nums[k]] such that i != j, i != k, j != k, and nums[i] + nums[j] + nums[k] == 0. The solution set must not contain duplicate triplets.",
+      "example": "Input: nums = [-1, 0, 1, 2, -1, -4]\nOutput: [[-1, -1, 2], [-1, 0, 1]]",
+      "constraints": "3 <= nums.length <= 3000 · aim for O(n^2) time by sorting + two pointers."
+    },
+    "Container With Most Water": {
+      "statement": "Given an integer array height of length n representing vertical lines at x = 0..n-1, find two lines that together with the x-axis form a container holding the maximum amount of water. Return the maximum water area.",
+      "example": "Input: height = [1, 8, 6, 2, 5, 4, 8, 3, 7]\nOutput: 49  // min(8, 7) * (8 - 1) = 49",
+      "constraints": "2 <= n <= 10^5 · O(n) two pointers: always move the shorter wall inward."
+    },
+    "Trapping Rain Water": {
+      "statement": "Given n non-negative integers representing an elevation map where the width of each bar is 1, compute how much total rain water can be trapped between the bars after raining.",
+      "example": "Input: height = [0,1,0,2,1,0,1,3,2,1,2,1]\nOutput: 6",
+      "constraints": "1 <= n <= 2*10^4 · water at i = min(maxLeft, maxRight) - height[i] · O(n) time, O(1) space with two pointers."
+    },
+    "Best Time to Buy and Sell Stock": {
+      "statement": "Given an array prices where prices[i] is the stock price on day i, maximize your profit by choosing ONE day to buy and a LATER day to sell. Return the maximum profit, or 0 if no profit is possible.",
+      "example": "Input: prices = [7, 1, 5, 3, 6, 4]\nOutput: 5  // buy at 1, sell at 6",
+      "constraints": "1 <= prices.length <= 10^5 · single pass O(n) time, O(1) space tracking minPrice."
+    },
+    "Longest Substring Without Repeating Characters": {
+      "statement": "Given a string s, find the length of the longest contiguous substring that contains no repeating characters.",
+      "example": "Input: s = \"abcabcbb\"\nOutput: 3  // \"abc\"",
+      "constraints": "0 <= s.length <= 5*10^4 · may include spaces/symbols · watch \"abba\" backward left-pointer trap."
+    },
+    "Longest Repeating Character Replacement": {
+      "statement": "Given an uppercase string s and an integer k, you may replace at most k characters in s with any other uppercase English letter. Return the length of the longest substring containing the same letter after performing at most k replacements.",
+      "example": "Input: s = \"AABABBA\", k = 1\nOutput: 4  // replace one 'B' -> \"AAAA\" or \"BBBB\"",
+      "constraints": "1 <= s.length <= 10^5 · valid window condition: (windowLen - maxFreq) <= k · O(n) time."
+    },
+    "Permutation in String": {
+      "statement": "Given two strings s1 and s2, return true if s2 contains any permutation (anagram) of s1 as a contiguous substring, or false otherwise.",
+      "example": "Input: s1 = \"ab\", s2 = \"eidbaooo\"\nOutput: true  // s2 contains \"ba\"",
+      "constraints": "1 <= s1.length, s2.length <= 10^4 · fixed-size sliding window of length s1.length with int[26]."
+    },
+    "Minimum Window Substring": {
+      "statement": "Given two strings s and t, return the shortest contiguous substring of s such that every character in t (including duplicates) is included in the window. If no such substring exists, return the empty string \"\".",
+      "example": "Input: s = \"ADOBECODEBANC\", t = \"ABC\"\nOutput: \"BANC\"",
+      "constraints": "1 <= s.length, t.length <= 10^5 · O(s + t) sliding window tracking satisfied distinct char counts."
+    },
+    "Valid Parentheses": {
+      "statement": "Given a string s containing only '(', ')', '{', '}', '[' and ']', determine if the input string is valid: every open bracket must be closed by the same type in the correct LIFO order.",
+      "example": "Input: s = \"([])\"\nOutput: true  |  Input: \"([)]\" -> false",
+      "constraints": "1 <= s.length <= 10^4 · use ArrayDeque, check isEmpty before pop, return st.isEmpty()."
+    },
+    "Min Stack": {
+      "statement": "Design a stack that supports push(val), pop(), top(), and getMin() (retrieving the minimum element in the stack) — ALL in O(1) constant time.",
+      "example": "push(-2), push(0), push(-3), getMin()->-3, pop(), top()->0, getMin()->-2",
+      "constraints": "At most 3*10^4 calls · handle duplicate minimums properly (store running min alongside each element)."
+    },
+    "Evaluate Reverse Polish Notation": {
+      "statement": "Given an array of strings tokens representing an arithmetic expression in Reverse Polish Notation (postfix), evaluate the expression and return its integer value. Valid operators are +, -, *, and / (division truncates toward zero).",
+      "example": "Input: tokens = [\"2\", \"1\", \"+\", \"3\", \"*\"]\nOutput: 9  // (2 + 1) * 3",
+      "constraints": "1 <= tokens.length <= 10^4 · watch operand order on '-' and '/': pop b first, then a, compute a op b."
+    },
+    "Generate Parentheses": {
+      "statement": "Given n pairs of parentheses, write a function to generate all combinations of well-formed (balanced) parentheses.",
+      "example": "Input: n = 3\nOutput: [\"((()))\",\"(()())\",\"(())()\",\"()(())\",\"()()()\"]",
+      "constraints": "1 <= n <= 8 · backtracking: add '(' if open < n, add ')' if close < open."
+    },
+    "Binary Search": {
+      "statement": "Given a sorted array of distinct integers nums in ascending order and an integer target, write an O(log n) function to search for target. Return its index if found, or -1 otherwise.",
+      "example": "Input: nums = [-1, 0, 3, 5, 9, 12], target = 9\nOutput: 4",
+      "constraints": "1 <= nums.length <= 10^4 · use mid = lo + (hi - lo) / 2 to avoid integer overflow."
+    },
+    "Search a 2D Matrix": {
+      "statement": "Given an m x n integer matrix where each row is sorted in non-decreasing order and the first integer of each row is greater than the last integer of the previous row, return true if target exists in the matrix in O(log(m * n)) time.",
+      "example": "Input: matrix = [[1,3,5,7],[10,11,16,20],[23,30,34,60]], target = 3\nOutput: true",
+      "constraints": "1 <= m, n <= 100 · treat as flattened sorted array: row = mid / cols, col = mid % cols."
+    },
+    "Koko Eating Bananas": {
+      "statement": "There are n piles of bananas (piles[i] bananas in pile i) and h hours before guards return. Each hour Koko chooses one pile and eats up to k bananas from it (if a pile has fewer than k, she finishes it and stops for that hour). Return the minimum integer eating speed k so she can eat all bananas within h hours.",
+      "example": "Input: piles = [3, 6, 7, 11], h = 8\nOutput: 4",
+      "constraints": "1 <= piles.length <= 10^4 · piles.length <= h <= 10^9 · binary search on answer k in [1, max(piles)]; use long for total hours."
+    },
+    "Find Minimum in Rotated Sorted Array": {
+      "statement": "Suppose a sorted array of unique elements was rotated between 1 and n times (e.g. [4,5,6,7,0,1,2]). Return the minimum element of this array in O(log n) time.",
+      "example": "Input: nums = [3, 4, 5, 1, 2]\nOutput: 1",
+      "constraints": "1 <= nums.length <= 5000 · unique elements · compare nums[mid] with nums[hi] to decide which half holds the pivot."
+    },
+    "Search in Rotated Sorted Array": {
+      "statement": "Given a rotated sorted array of distinct integers nums and an integer target, return the index of target if it is in nums, or -1 if it is not. You must run in O(log n) time.",
+      "example": "Input: nums = [4, 5, 6, 7, 0, 1, 2], target = 0\nOutput: 4",
+      "constraints": "1 <= nums.length <= 5000 · at every mid, at least one half [lo..mid] or [mid..hi] is strictly sorted."
+    },
+    "Reverse Linked List": {
+      "statement": "Given the head of a singly linked list, reverse the list in-place and return the new head.",
+      "example": "Input: 1 -> 2 -> 3 -> 4 -> 5\nOutput: 5 -> 4 -> 3 -> 2 -> 1",
+      "constraints": "0 <= nodes <= 5000 · iterative O(n) time, O(1) space using prev, curr, next."
+    },
+    "Merge Two Sorted Lists": {
+      "statement": "You are given the heads of two sorted singly linked lists list1 and list2. Merge the two lists into one sorted list by splicing together their nodes and return the head of the merged list.",
+      "example": "Input: list1 = [1, 2, 4], list2 = [1, 3, 4]\nOutput: [1, 1, 2, 3, 4, 4]",
+      "constraints": "0 <= nodes <= 50 · use a dummy head sentinel · O(n + m) time, O(1) extra space."
+    },
+    "Reorder List": {
+      "statement": "Given the head of a singly linked list L0 -> L1 -> ... -> Ln-1 -> Ln, reorder it in-place to: L0 -> Ln -> L1 -> Ln-1 -> L2 -> Ln-2 -> ... You may not modify node values; only node pointers may change.",
+      "example": "Input: 1 -> 2 -> 3 -> 4 -> 5\nOutput: 1 -> 5 -> 2 -> 4 -> 3",
+      "constraints": "1 <= nodes <= 5*10^4 · 3 steps: find middle (fast/slow), reverse second half, interleave both halves."
+    },
+    "Remove Nth Node From End of List": {
+      "statement": "Given the head of a singly linked list, remove the n-th node from the end of the list in one pass and return its head.",
+      "example": "Input: head = [1, 2, 3, 4, 5], n = 2\nOutput: [1, 2, 3, 5]",
+      "constraints": "1 <= sz <= 30 · 1 <= n <= sz · dummy node handles deleting head cleanly; advance fast n steps ahead of slow."
+    },
+    "Copy List with Random Pointer": {
+      "statement": "A linked list of length n has each node containing a next pointer and an additional random pointer that can point to any node in the list or null. Construct and return a deep copy of the entire list.",
+      "example": "Input: [[7,null],[13,0],[11,4],[10,2],[1,0]]\nOutput: Deep copy with identical val, next, and random links",
+      "constraints": "0 <= n <= 1000 · HashMap<Node, Node> old->new in 2 passes (O(n) space) or interleave trick (O(1) extra space)."
+    },
+    "Add Two Numbers": {
+      "statement": "You are given two non-empty linked lists representing two non-negative integers stored in REVERSE digit order (each node contains a single digit). Add the two numbers and return the sum as a linked list in the same reverse order.",
+      "example": "Input: l1 = [2, 4, 3], l2 = [5, 6, 4]  // 342 + 465\nOutput: [7, 0, 8]  // 807",
+      "constraints": "1 <= nodes <= 100 · loop while l1 != null || l2 != null || carry > 0 so trailing carry (e.g. 99 + 1) is not lost."
+    },
+    "Linked List Cycle": {
+      "statement": "Given the head of a singly linked list, determine if the linked list contains a cycle (some node can be reached again by continuously following next pointers). Return true if there is a cycle, false otherwise.",
+      "example": "Input: 3 -> 2 -> 0 -> -4 -> (back to 2)\nOutput: true",
+      "constraints": "0 <= nodes <= 10^4 · Floyd's Tortoise & Hare (slow +1, fast +2) achieves O(n) time, O(1) space."
+    },
+    "LRU Cache": {
+      "statement": "Design a Least Recently Used (LRU) cache with fixed capacity supporting get(key) (returns value or -1 and marks key as recently used) and put(key, value) (inserts/updates and evicts the least recently used key if over capacity) — BOTH in O(1) average time.",
+      "example": "LRUCache(2): put(1,1), put(2,2), get(1)->1, put(3,3) evicts 2, get(2)->-1",
+      "constraints": "1 <= capacity <= 3000 · HashMap<Integer, Node> + Doubly Linked List with dummy head/tail."
+    },
+    "Invert Binary Tree": {
+      "statement": "Given the root of a binary tree, invert (mirror) the tree by swapping the left and right children of every node, and return its root.",
+      "example": "Input: [4, 2, 7, 1, 3, 6, 9]\nOutput: [4, 7, 2, 9, 6, 3, 1]",
+      "constraints": "0 <= nodes <= 100 · O(n) time, O(h) recursion stack (or BFS queue)."
+    },
+    "Maximum Depth of Binary Tree": {
+      "statement": "Given the root of a binary tree, return its maximum depth — the number of nodes along the longest path from the root node down to the farthest leaf node.",
+      "example": "Input: root = [3, 9, 20, null, null, 15, 7]\nOutput: 3",
+      "constraints": "0 <= nodes <= 10^4 · base case null -> 0; return 1 + Math.max(depth(left), depth(right))."
+    },
+    "Diameter of Binary Tree": {
+      "statement": "Given the root of a binary tree, return the length (in number of edges) of the diameter of the tree — the longest path between ANY two nodes in the tree. This path may or may not pass through the root.",
+      "example": "Input: root = [1, 2, 3, 4, 5]\nOutput: 3  // path [4, 2, 1, 3] or [5, 2, 1, 3]",
+      "constraints": "1 <= nodes <= 10^4 · post-order DFS returning height while updating global best = Math.max(best, leftH + rightH)."
+    },
+    "Balanced Binary Tree": {
+      "statement": "Given a binary tree, determine if it is height-balanced: for EVERY node in the tree, the height of its left and right subtrees differs by at most 1.",
+      "example": "Input: [3, 9, 20, null, null, 15, 7] -> true\nInput: [1, 2, 2, 3, 3, null, null, 4, 4] -> false",
+      "constraints": "0 <= nodes <= 5000 · bottom-up DFS returning -1 immediately when unbalanced achieves O(n) instead of O(n^2)."
+    },
+    "Same Tree": {
+      "statement": "Given the roots of two binary trees p and q, return true if they are structurally identical and every corresponding node has the same value, or false otherwise.",
+      "example": "Input: p = [1, 2, 3], q = [1, 2, 3]\nOutput: true",
+      "constraints": "0 <= nodes <= 100 · check both null -> true, one null or val mismatch -> false, recurse left & right."
+    },
+    "Subtree of Another Tree": {
+      "statement": "Given the roots of two binary trees root and subRoot, return true if there is a subtree of root with the exact same structure and node values as subRoot, and false otherwise.",
+      "example": "Input: root = [3, 4, 5, 1, 2], subRoot = [4, 1, 2]\nOutput: true",
+      "constraints": "1 <= root nodes <= 2000 · 1 <= subRoot nodes <= 1000 · reuse isSameTree at each candidate node."
+    },
+    "Lowest Common Ancestor of a BST": {
+      "statement": "Given a Binary Search Tree (BST) and two nodes p and q in the tree, find their Lowest Common Ancestor (the lowest node that has both p and q as descendants, where a node can be a descendant of itself).",
+      "example": "Input: root = [6,2,8,0,4,7,9], p = 2, q = 8\nOutput: 6",
+      "constraints": "All values unique · leverage BST ordering: if both < curr go left, if both > curr go right, else curr is LCA in O(h) time, O(1) space."
+    },
+    "Binary Tree Level Order Traversal": {
+      "statement": "Given the root of a binary tree, return the level order traversal of its nodes' values (from left to right, level by level as a List<List<Integer>>).",
+      "example": "Input: root = [3, 9, 20, null, null, 15, 7]\nOutput: [[3], [9, 20], [15, 7]]",
+      "constraints": "0 <= nodes <= 2000 · BFS Queue snapshotting int size = q.size() at the start of each level."
+    },
+    "Validate Binary Search Tree": {
+      "statement": "Given the root of a binary tree, determine if it is a valid Binary Search Tree: EVERY node in a node's left subtree must be strictly less than it, and EVERY node in its right subtree must be strictly greater than it.",
+      "example": "Input: [5, 1, 4, null, null, 3, 6]\nOutput: false  // 4 is in right subtree of 5",
+      "constraints": "Node values can be Integer.MIN_VALUE or Integer.MAX_VALUE · pass long min/max bounds (or Long null bounds) down DFS."
+    },
+    "Kth Smallest Element in a BST": {
+      "statement": "Given the root of a Binary Search Tree and an integer k (1-indexed), return the k-th smallest value among all nodes in the tree.",
+      "example": "Input: root = [3, 1, 4, null, 2], k = 1\nOutput: 1",
+      "constraints": "1 <= k <= n <= 10^4 · in-order traversal (left -> node -> right) visits BST nodes in ascending order; stop early at k."
+    },
+    "Kth Largest Element in a Stream": {
+      "statement": "Design a class KthLargest that finds the k-th largest element in a stream of scores. Implement KthLargest(int k, int[] nums) and int add(int val), which appends val to the stream and returns the current k-th largest element.",
+      "example": "KthLargest(3, [4, 5, 8, 2]): add(3)->4, add(5)->5, add(10)->5, add(9)->8",
+      "constraints": "1 <= k <= 10^4 · keep a size-K Min-Heap (PriorityQueue) so peek() is always the k-th largest in O(log k) per add."
+    },
+    "Last Stone Weight": {
+      "statement": "You are given an array of positive stone weights. Each turn, choose the two heaviest stones x <= y and smash them together: if x == y both are destroyed; if x != y the remaining stone has weight y - x. Return the weight of the last remaining stone, or 0 if none remain.",
+      "example": "Input: stones = [2, 7, 4, 1, 8, 1]\nOutput: 1",
+      "constraints": "1 <= stones.length <= 30 · Max-Heap PriorityQueue<>(Collections.reverseOrder()) gives O(n log n)."
+    },
+    "K Closest Points to Origin": {
+      "statement": "Given an array of 2D points where points[i] = [xi, yi] and an integer k, return the k points closest to the origin (0, 0) by Euclidean distance in any order.",
+      "example": "Input: points = [[1, 3], [-2, 2]], k = 1\nOutput: [[-2, 2]]  // dist^2: 8 < 10",
+      "constraints": "1 <= k <= points.length <= 10^4 · compare x*x + y*y (no sqrt needed); use a size-K Max-Heap in O(n log k)."
+    },
+    "Task Scheduler": {
+      "statement": "Given an array of CPU tasks (characters A-Z) and a non-negative cooldown interval n, identical tasks must be separated by at least n intervals (other tasks or idle slots). Return the minimum total intervals required to finish all tasks.",
+      "example": "Input: tasks = ['A','A','A','B','B','B'], n = 2\nOutput: 8  // A -> B -> idle -> A -> B -> idle -> A -> B",
+      "constraints": "1 <= tasks.length <= 10^4 · Max-Heap + cooldown queue OR O(n) math formula: max(tasks.length, (maxFreq - 1) * (n + 1) + countOfMax)."
+    },
+    "Subsets": {
+      "statement": "Given an integer array nums of UNIQUE elements, return all possible subsets (the power set) in any order without duplicate subsets.",
+      "example": "Input: nums = [1, 2, 3]\nOutput: [[], [1], [2], [1,2], [3], [1,3], [2,3], [1,2,3]]",
+      "constraints": "1 <= nums.length <= 10 · 2^n subsets · backtrack copying new ArrayList<>(path) at each node."
+    },
+    "Combination Sum": {
+      "statement": "Given an array of distinct positive integers candidates and a target integer, return all unique combinations of candidates that sum to target. The SAME number may be chosen an unlimited number of times.",
+      "example": "Input: candidates = [2, 3, 6, 7], target = 7\nOutput: [[2, 2, 3], [7]]",
+      "constraints": "1 <= candidates.length <= 30 · pass start index i (not i+1) to reuse current number without duplicate permutations."
+    },
+    "Permutations": {
+      "statement": "Given an array nums of distinct integers, return all possible permutations in any order.",
+      "example": "Input: nums = [1, 2, 3]\nOutput: [[1,2,3],[1,3,2],[2,1,3],[2,3,1],[3,1,2],[3,2,1]]",
+      "constraints": "1 <= nums.length <= 6 · n! permutations · backtrack with boolean[] used array."
+    },
+    "Subsets II": {
+      "statement": "Given an integer array nums that MAY CONTAIN DUPLICATES, return all possible subsets (the power set). The solution set must NOT contain duplicate subsets.",
+      "example": "Input: nums = [1, 2, 2]\nOutput: [[], [1], [1,2], [1,2,2], [2], [2,2]]",
+      "constraints": "1 <= nums.length <= 10 · sort nums first, then skip duplicates at the same recursion level: if (i > start && nums[i] == nums[i-1]) continue."
+    },
+    "Word Search": {
+      "statement": "Given an m x n grid of characters board and a string word, return true if word can be formed by sequentially adjacent cells (horizontally or vertically). The same cell may not be used more than once in the same path.",
+      "example": "Input: board = [['A','B','C','E'],['S','F','C','S'],['A','D','E','E']], word = \"ABCCED\"\nOutput: true",
+      "constraints": "1 <= m, n <= 6 · 1 <= word.length <= 15 · DFS backtracking marking cell visited and restoring it on backtrack."
+    },
+    "Number of Islands": {
+      "statement": "Given an m x n 2D binary grid representing '1' (land) and '0' (water), return the number of islands. An island is surrounded by water and formed by connecting adjacent land cells horizontally or vertically.",
+      "example": "Grid with 3 separate clusters of '1's -> Output: 3",
+      "constraints": "1 <= m, n <= 300 · O(m*n) DFS/BFS flood-fill; ask interviewer if mutating input grid is allowed."
+    },
+    "Clone Graph": {
+      "statement": "Given a reference to a node in a connected undirected graph (where each node has an int val and List<Node> neighbors), return a deep copy (clone) of the entire graph.",
+      "example": "Input: adjList = [[2,4],[1,3],[2,4],[1,3]]\nOutput: Deep-cloned graph with same structure and no shared references",
+      "constraints": "0 <= nodes <= 100 · handle null root · HashMap<Node, Node> visited map breaks cycles cleanly."
+    },
+    "Pacific Atlantic Water Flow": {
+      "statement": "Given an m x n matrix heights where the Pacific Ocean touches the top and left edges and the Atlantic Ocean touches the bottom and right edges, rain water flows to adjacent cells with height <= current cell. Return all coordinates [r, c] from which water can flow to BOTH oceans.",
+      "example": "Input: 5x5 elevation grid -> Output: list of [r, c] cells reaching both Pacific and Atlantic",
+      "constraints": "1 <= m, n <= 200 · reverse-flow DFS/BFS uphill from both ocean borders (O(m*n)) and take intersection."
+    },
+    "Surrounded Regions": {
+      "statement": "Given an m x n matrix board containing 'X' and 'O', capture all regions that are 4-directionally surrounded by 'X' by flipping all 'O's in those surrounded regions to 'X'. Any 'O' connected to the board border cannot be captured.",
+      "example": "Input: border 'O' stays 'O'; interior enclosed 'O's become 'X'",
+      "constraints": "1 <= m, n <= 200 · mark all border-connected 'O's as safe ('#') via DFS/BFS, flip remaining 'O' -> 'X', restore '#' -> 'O'."
+    },
+    "Rotting Oranges": {
+      "statement": "In an m x n grid, 0 is an empty cell, 1 is a fresh orange, and 2 is a rotten orange. Every minute, any fresh orange 4-directionally adjacent to a rotten orange becomes rotten. Return the minimum minutes until no fresh orange remains, or -1 if impossible.",
+      "example": "Input: [[2,1,1],[1,1,0],[0,1,1]]\nOutput: 4",
+      "constraints": "1 <= m, n <= 10 · multi-source BFS starting from ALL initial rotten oranges simultaneously; return 0 if fresh == 0."
+    },
+    "Course Schedule": {
+      "statement": "There are numCourses courses labeled 0 to numCourses - 1, and prerequisites[i] = [a, b] means you must take course b before course a. Return true if you can finish all courses (i.e. the prerequisite graph has no cycle), or false otherwise.",
+      "example": "Input: numCourses = 2, prerequisites = [[1, 0]] -> true\nInput: numCourses = 2, prerequisites = [[1, 0], [0, 1]] -> false",
+      "constraints": "1 <= numCourses <= 2000 · Kahn's Topological Sort (BFS with indegree == 0 queue) or 3-color cycle DFS in O(V + E)."
+    },
+    "Climbing Stairs": {
+      "statement": "You are climbing a staircase with n steps to reach the top. Each time you can climb either 1 step or 2 steps. Return the total number of distinct ways you can climb to the top.",
+      "example": "Input: n = 3\nOutput: 3  // (1+1+1), (1+2), (2+1)",
+      "constraints": "1 <= n <= 45 · recurrence dp[i] = dp[i-1] + dp[i-2] · optimize to O(n) time and O(1) space with two variables."
+    },
+    "Min Cost Climbing Stairs": {
+      "statement": "You are given an integer array cost where cost[i] is the cost of stepping on stair i. Once you pay cost[i], you can climb either 1 or 2 steps. You may start at index 0 or index 1. Return the minimum total cost to reach the top (past the last index).",
+      "example": "Input: cost = [10, 15, 20]\nOutput: 15  // start at index 1, pay 15, jump 2 steps to top",
+      "constraints": "2 <= cost.length <= 1000 · dp[i] = cost[i] + min(dp[i-1], dp[i-2]) · O(n) time, O(1) space."
+    },
+    "House Robber": {
+      "statement": "You are given an integer array nums representing the money in each house along a street. Adjacent houses have linked security alarms, so you CANNOT rob two adjacent houses on the same night. Return the maximum total money you can rob.",
+      "example": "Input: nums = [2, 7, 9, 3, 1]\nOutput: 12  // rob house 0 (2) + house 2 (9) + house 4 (1)",
+      "constraints": "1 <= nums.length <= 100 · dp[i] = max(dp[i-1], dp[i-2] + nums[i]) · O(n) time, O(1) space."
+    },
+    "House Robber II": {
+      "statement": "Same as House Robber, EXCEPT the houses are arranged in a CIRCLE — meaning the first house and the last house are adjacent and cannot both be robbed. Return the maximum money you can rob.",
+      "example": "Input: nums = [2, 3, 2]\nOutput: 3  // cannot rob both index 0 and index 2",
+      "constraints": "1 <= nums.length <= 100 · handle n == 1 separately; otherwise answer = max(robLinear(0..n-2), robLinear(1..n-1))."
+    },
+    "Longest Palindromic Substring": {
+      "statement": "Given a string s, return the longest contiguous substring of s that reads the same forward and backward.",
+      "example": "Input: s = \"babad\"\nOutput: \"bab\"  // \"aba\" is also valid",
+      "constraints": "1 <= s.length <= 1000 · expand around every center (both odd length (i, i) and even length (i, i+1)) in O(n^2) time, O(1) space."
+    },
+    "Palindromic Substrings": {
+      "statement": "Given a string s, return the total number of palindromic substrings in it. Substrings with different start or end indices are counted as distinct even if they contain the same characters.",
+      "example": "Input: s = \"aaa\"\nOutput: 6  // \"a\",\"a\",\"a\",\"aa\",\"aa\",\"aaa\"",
+      "constraints": "1 <= s.length <= 1000 · expand around all 2n - 1 centers in O(n^2) time, O(1) space."
+    },
+    "Decode Ways": {
+      "statement": "A message containing letters A-Z is encoded as numbers '1' to '26'. Given a string s containing only digits, return the total number of ways to decode it. Note that '0' cannot stand alone and leading zeros like '06' are invalid.",
+      "example": "Input: s = \"226\"\nOutput: 3  // \"BZ\" (2,26), \"VF\" (22,6), \"BBF\" (2,2,6)",
+      "constraints": "1 <= s.length <= 100 · 1-digit valid if c != '0'; 2-digit valid if 10 <= val <= 26 · O(n) time, O(1) space."
+    },
+    "Coin Change": {
+      "statement": "Given an integer array coins of different denominations and an integer amount, return the fewest number of coins needed to make up that amount, or -1 if that amount cannot be made up by any combination of coins.",
+      "example": "Input: coins = [1, 2, 5], amount = 11\nOutput: 3  // 5 + 5 + 1",
+      "constraints": "1 <= coins.length <= 12 · 0 <= amount <= 10^4 · greedy fails (e.g. [1,3,4], amount 6); use bottom-up DP."
+    },
+    "Maximum Product Subarray": {
+      "statement": "Given an integer array nums (which may contain negative numbers and zeros), find a contiguous non-empty subarray that has the largest product, and return that product.",
+      "example": "Input: nums = [2, 3, -2, 4]\nOutput: 6  // subarray [2, 3]",
+      "constraints": "1 <= nums.length <= 2*10^4 · track BOTH running curMax and curMin because a negative number flips min into max."
+    },
+    "Word Break": {
+      "statement": "Given a string s and a dictionary of strings wordDict, return true if s can be segmented into a space-separated sequence of one or more dictionary words (words may be reused).",
+      "example": "Input: s = \"leetcode\", wordDict = [\"leet\", \"code\"]\nOutput: true",
+      "constraints": "1 <= s.length <= 300 · dp[i] = true if s[0..i) can be segmented; check j < i with dp[j] && dict.contains(s.substring(j, i))."
+    },
+    "Longest Increasing Subsequence": {
+      "statement": "Given an integer array nums, return the length of the longest STRICTLY increasing subsequence (elements do not need to be contiguous, but must maintain their relative order).",
+      "example": "Input: nums = [10, 9, 2, 5, 3, 7, 101, 18]\nOutput: 4  // [2, 3, 7, 101]",
+      "constraints": "1 <= nums.length <= 2500 · O(n^2) DP or O(n log n) patience sorting with binary search on tails[]."
+    },
+    "Unique Paths": {
+      "statement": "A robot starts at the top-left corner (0, 0) of an m x n grid and wants to reach the bottom-right corner (m-1, n-1). It can only move RIGHT or DOWN at each step. Return the total number of unique paths.",
+      "example": "Input: m = 3, n = 7\nOutput: 28",
+      "constraints": "1 <= m, n <= 100 · dp[r][c] = dp[r-1][c] + dp[r][c-1] · compress to 1D row array of O(n) space."
+    },
+    "Longest Common Subsequence": {
+      "statement": "Given two strings text1 and text2, return the length of their longest common subsequence (a sequence of characters appearing in the same relative order in both strings, not necessarily contiguous). Return 0 if none exists.",
+      "example": "Input: text1 = \"abcde\", text2 = \"ace\"\nOutput: 3  // \"ace\"",
+      "constraints": "1 <= text1.length, text2.length <= 1000 · if chars match: 1 + dp[i-1][j-1], else max(dp[i-1][j], dp[i][j-1])."
+    },
+    "Best Time to Buy and Sell Stock with Cooldown": {
+      "statement": "Given an array prices where prices[i] is the stock price on day i, you may complete as many buy/sell transactions as you like (holding at most 1 share at a time), EXCEPT after you sell your stock you must wait 1 cooldown day before buying again. Return the maximum profit.",
+      "example": "Input: prices = [1, 2, 3, 0, 2]\nOutput: 3  // buy 1, sell 2, cooldown, buy 0, sell 2",
+      "constraints": "1 <= prices.length <= 5000 · 3-state DP (hold, sold, rest) in O(n) time and O(1) space."
+    },
+    "Coin Change II": {
+      "statement": "Given an integer array coins of distinct denominations and an integer amount, return the NUMBER OF UNIQUE COMBINATIONS that make up that amount (order of coins does not matter; infinite supply of each coin).",
+      "example": "Input: amount = 5, coins = [1, 2, 5]\nOutput: 4  // (5), (2+2+1), (2+1+1+1), (1+1+1+1+1)",
+      "constraints": "1 <= coins.length <= 300 · outer loop over coins, inner loop over amount to count combinations instead of permutations."
+    },
+    "Target Sum": {
+      "statement": "Given an integer array nums and an integer target, build an expression by placing either '+' or '-' before every integer in nums and concatenating them. Return the number of distinct expressions that evaluate to target.",
+      "example": "Input: nums = [1, 1, 1, 1, 1], target = 3\nOutput: 5",
+      "constraints": "1 <= nums.length <= 20 · sum(nums) <= 1000 · reduces to subset-sum DP: count subsets summing to (total + target) / 2."
+    },
+    "Interleaving String": {
+      "statement": "Given strings s1, s2, and s3, return true if s3 can be formed by interleaving s1 and s2 while preserving the left-to-right character order of both s1 and s2.",
+      "example": "Input: s1 = \"aabcc\", s2 = \"dbbca\", s3 = \"aadbbcbcac\"\nOutput: true",
+      "constraints": "0 <= s1.length, s2.length <= 100 · check s1.length + s2.length == s3.length first; 2D/1D DP on indices (i, j)."
+    },
+    "Insert Interval": {
+      "statement": "Given an array of non-overlapping intervals sorted by start time and a newInterval [start, end], insert newInterval into intervals, merging any overlapping intervals if necessary, and return the resulting sorted array.",
+      "example": "Input: intervals = [[1,3],[6,9]], newInterval = [2,5]\nOutput: [[1,5],[6,9]]",
+      "constraints": "0 <= intervals.length <= 10^4 · 3 clean phases in O(n): add before, merge overlapping, add after."
+    },
+    "Merge Intervals": {
+      "statement": "Given an array of intervals where intervals[i] = [start_i, end_i], merge all overlapping intervals and return an array of the non-overlapping intervals that cover all input intervals.",
+      "example": "Input: intervals = [[1,3],[2,6],[8,10],[15,18]]\nOutput: [[1,6],[8,10],[15,18]]",
+      "constraints": "1 <= intervals.length <= 10^4 · sort by start time O(n log n), then sweep and extend cur[1] = max(cur[1], next[1])."
+    },
+    "Non-overlapping Intervals": {
+      "statement": "Given an array of intervals, return the MINIMUM number of intervals you need to remove to make the rest of the intervals non-overlapping (intervals touching at an endpoint like [1,2] and [2,3] are non-overlapping).",
+      "example": "Input: intervals = [[1,2],[2,3],[3,4],[1,3]]\nOutput: 1  // remove [1,3]",
+      "constraints": "1 <= intervals.length <= 10^5 · greedy: sort by END time (Integer.compare) and keep the earliest-finishing interval."
+    },
+    "Meeting Rooms": {
+      "statement": "Given an array of meeting time intervals where intervals[i] = [start_i, end_i], determine if ONE person could attend all meetings without any overlap.",
+      "example": "Input: [[0,30],[5,10],[15,20]] -> false\nInput: [[7,10],[2,4]] -> true",
+      "constraints": "0 <= intervals.length <= 10^4 · sort by start time and check if any intervals[i][0] < intervals[i-1][1]."
+    },
+    "Meeting Rooms II": {
+      "statement": "Given an array of meeting time intervals [start_i, end_i], return the MINIMUM number of conference rooms required so all meetings can run simultaneously without conflicts.",
+      "example": "Input: [[0,30],[5,10],[15,20]]\nOutput: 2",
+      "constraints": "1 <= intervals.length <= 10^4 · sort by start time + Min-Heap of active meeting end times in O(n log n)."
+    }
+  }
+}
+;
 
 /* ===== State & Storage ===== */
 const LS_PROGRESS = "ankita-tutor-android-proto-v2";
@@ -11204,6 +11622,7 @@ const DSA_STATEMENTS = {
 function dsaDetailFor(q) {
   const g = guideFor(q);
   const exact = DSA_STATEMENTS[q];
+  const curStmt = (CURRICULUM.dsaStatements && CURRICULUM.dsaStatements[q]) || null;
   if (exact) {
     return {
       statement: exact.statement,
@@ -11213,11 +11632,11 @@ function dsaDetailFor(q) {
     };
   }
   return {
-    statement: `Solve "${q}" in Java using the ${g.pattern} pattern. State constraints, brute force complexity, optimal invariant, and dry-run edge cases aloud before coding.`,
-    example: `Target Complexity: ${g.complexity}\nCore Pattern: ${g.pattern}`,
-    constraints: "Test empty input, single element, duplicates, and integer overflow (use long when sums grow).",
+    statement: curStmt ? curStmt.statement : `Given the standard "${q}" interview problem, design an optimal Java solution using ${g.pattern}.`,
+    example: curStmt ? curStmt.example : `Target Complexity: ${g.complexity}\nCore Pattern: ${g.pattern}`,
+    constraints: curStmt ? curStmt.constraints : "Test empty input, single element, duplicates, and integer overflow (use long when sums grow).",
     hints: S.hinglish ? [
-      `Dekhiye, "${q}" mein sabse pehle 2 minute mein constraints aur brute force complexity clear bataiye. Phir dekhiye repeated work kahan ho raha hai — wahin se ${g.pattern} pattern niklega.`,
+      `Dekhiye, "${q}" mein sabse pehle constraints aur brute force complexity clear bataiye. Phir dekhiye repeated work kahan ho raha hai — wahin se ${g.pattern} pattern niklega.`,
       `Pattern hint: ${g.pattern}. Core idea samajhiye — ${g.approach}`,
       `Code likhte waqt clean Java idioms use kijiye aur target complexity ${g.complexity} verify kijiye. Empty aur duplicate edge cases par dry-run zaroor kijiye.`
     ] : [
@@ -11454,7 +11873,7 @@ function renderPractice() {
 }
 
 /* ===== PEN & PAPER HANDWRITTEN CODE SCANNER ===== */
-const ALL_DSA_QUESTIONS = Array.from(new Set(ALL_DAYS.flatMap(d => d.dsa))).filter(q => !/timed|mock|unseen|weakest|full loop|sql/i.test(q));
+const ALL_DSA_QUESTIONS = Array.from(new Set(ALL_DAYS.flatMap(d => d.dsa))).filter(q => !/timed|mock|unseen|weakest|full loop|sql|back-to-back/i.test(q));
 let scanState = {
   question: "Two Sum",
   imageDataUrl: "",
@@ -11462,7 +11881,11 @@ let scanState = {
   sampleKind: "clean", // "clean" | "buggy" | "upload"
   showPenMarks: true,
   busy: false,
-  result: null, // { provider, verdict, score, timeComplexity, spaceComplexity, spokenFeedback, annotations[], strengthTags[], struggleTags[], transcribed }
+  result: null, // { provider, verdict, score, timeComplexity, spaceComplexity, timeComplexityWritten, spaceComplexityWritten, complexityPrompt, spokenFeedback, annotations[], strengthTags[], struggleTags[] }
+  complexityAns: "",
+  complexityBusy: false,
+  complexityFeedback: "",
+  complexityVerified: false,
   followupBusy: false,
   followupReply: "",
   error: ""
@@ -11471,6 +11894,9 @@ let scanState = {
 function openPaperScan(question) {
   scanState.question = question || "Two Sum";
   scanState.result = null;
+  scanState.complexityAns = "";
+  scanState.complexityFeedback = "";
+  scanState.complexityVerified = false;
   scanState.followupReply = "";
   scanState.error = "";
   practiceSub = "scan";
@@ -11519,12 +11945,12 @@ function renderPaperScanner() {
       <strong>📷 Red-Pen Paper Code Grader</strong>
       <span class="pill ${K.geminiKey ? "solid" : "gold"}">${K.geminiKey ? "Gemini Vision Ready" : "Demo Vision Mode"}</span>
     </div>
-    <p class="xs mut" style="margin:0">Write Java on notebook paper, snap it, and the teacher marks corrections directly on your photo, talks you through feedback, and updates your Competency Graph automatically.</p>
+    <p class="xs mut" style="margin:0">Write Java code <strong>+ Time &amp; Space Complexity</strong> on notebook paper, snap a photo, and the teacher marks corrections on your photo, checks if Big-O is missing (asking you aloud if omitted!), and updates your Competency Graph.</p>
   </div>`;
 
   h += `<div class="card">
     <label class="xs"><strong>1. Select DSA Problem</strong></label>
-    <select class="field" style="margin:6px 0 8px" onchange="scanState.question=this.value;scanState.result=null;scanState.followupReply='';render(true)">
+    <select class="field" style="margin:6px 0 8px" onchange="scanState.question=this.value;scanState.result=null;scanState.complexityAns='';scanState.complexityFeedback='';scanState.complexityVerified=false;scanState.followupReply='';render(true)">
       ${ALL_DSA_QUESTIONS.map(q => `<option value="${esc(q)}" ${q===scanState.question?"selected":""}>${esc(q)}</option>`).join("")}
     </select>
     <p class="sm" style="margin:4px 0 6px">${esc(detail.statement)}</p>
@@ -11536,7 +11962,7 @@ function renderPaperScanner() {
     </div>
     ${hLvl > 0 ? `<div class="bubble loop sm" style="margin:4px 0 10px;padding:10px"><div class="who"><span>👩‍🏫 Teacher Hint ${hLvl}/${detail.hints.length}</span><button class="icon-pill" onclick="speakText(${jsArg(detail.hints[hLvl - 1])})">🔊</button></div>${esc(detail.hints[hLvl - 1])}</div>` : ""}
 
-    <label class="xs"><strong>2. Snap or Upload Handwritten Notebook Page</strong></label>
+    <label class="xs"><strong>2. Snap or Upload Handwritten Notebook Page (Code + Time &amp; Space Big-O)</strong></label>
     <div class="row" style="margin:8px 0">
       <label class="btn btn-primary btn-sm" style="cursor:pointer;flex:1">
         📷 Camera / Photo
@@ -11571,15 +11997,39 @@ function renderPaperScanner() {
     h += `<div class="bubble teacher">
       <div class="who"><span>🖍️ Red-Pen Review · ${esc(r.provider)}</span><span class="pill ${vCls}">${vTxt}</span></div>
       <div class="row" style="gap:5px;margin-bottom:6px">
-        <span class="pill">⏱️ ${esc(r.timeComplexity || g.complexity)}</span>
-        <span class="pill gold">💾 ${esc(r.spaceComplexity || "O(n)")}</span>
+        <span class="pill ${r.timeComplexityWritten === false ? "rose" : ""}">⏱️ ${esc(r.timeComplexity || g.complexity)}${r.timeComplexityWritten === false ? " · Not written" : ""}</span>
+        <span class="pill ${r.spaceComplexityWritten === false ? "rose" : "gold"}">💾 ${esc(r.spaceComplexity || "O(n)")}${r.spaceComplexityWritten === false ? " · Not written" : ""}</span>
         <span class="pill solid">🧠 Saved to Memory</span>
       </div>
       <p class="sm" style="margin:4px 0 8px"><strong>👩‍🏫 Teacher says:</strong> ${esc(r.spokenFeedback)}</p>
       <div class="row" style="margin-bottom:8px">
-        <button class="btn btn-primary btn-sm" onclick="speakText(${jsArg(r.spokenFeedback)})">🔊 Replay Teacher Voice</button>
+        <button class="btn btn-primary btn-sm" onclick="speakText(${jsArg(r.spokenFeedback + (r.complexityPrompt && !scanState.complexityVerified ? " " + r.complexityPrompt : ""))})">🔊 Replay Teacher Voice</button>
         <button class="btn btn-tonal btn-sm" onclick="analyzeScannedCode()">↺ Re-Grade</button>
       </div>`;
+
+    const missingTime = r.timeComplexityWritten === false;
+    const missingSpace = r.spaceComplexityWritten === false;
+    if (missingTime || missingSpace) {
+      const missingWhat = missingTime && missingSpace
+        ? "Time & Space Complexity"
+        : missingTime ? "Time Complexity" : "Space Complexity";
+      const askTxt = r.complexityPrompt || buildMissingComplexityPrompt(missingTime, missingSpace);
+      h += `<div class="card ${scanState.complexityVerified ? "soft" : "gold"}" style="padding:10px;margin:8px 0">
+        <div class="row-between" style="margin-bottom:4px">
+          <strong class="xs">${scanState.complexityVerified ? "✓ Complexity Verified Aloud" : `🎙️ Missing on Paper: ${esc(missingWhat)}`}</strong>
+          <button class="icon-pill" onclick="speakText(${jsArg(askTxt)})">🔊 Ask Again</button>
+        </div>
+        <p class="sm" style="margin:2px 0 7px">${esc(askTxt)}</p>
+        <textarea id="complexityAnsBox" rows="2" oninput="scanState.complexityAns=this.value" placeholder="${S.hinglish ? "Speak ya type karein — e.g., Time O(n), Space O(n)" : "Speak or type — e.g., Time O(n), Space O(n)"}">${esc(scanState.complexityAns || "")}</textarea>
+        <div class="row" style="margin-top:6px">
+          <button class="btn btn-gold btn-sm mic-btn ${isRecording && recordingTarget==="complexityAnsBox" ? "recording" : ""}" onclick="toggleMic('complexityAnsBox', v => scanState.complexityAns = v)">${isRecording && recordingTarget==="complexityAnsBox" ? "⏹ Stop Mic" : "🎙️ Speak Complexity"}</button>
+          <button class="btn btn-primary btn-sm" ${scanState.complexityBusy ? "disabled" : ""} onclick="submitComplexityAnswer()">${scanState.complexityBusy ? "Checking…" : "Check & Hear 🔊"}</button>
+        </div>
+        ${scanState.complexityFeedback ? `<div class="sm" style="margin-top:8px;padding-top:7px;border-top:1px solid var(--line)">${esc(scanState.complexityFeedback)}</div>` : ""}
+      </div>`;
+    } else {
+      h += `<div class="card soft xs" style="padding:7px 10px;margin:6px 0">✓ <strong>Time &amp; Space Complexity</strong> were clearly written on your notebook page.</div>`;
+    }
 
     if (r.annotations && r.annotations.length) {
       h += `<div class="xs" style="font-weight:800;margin:6px 0 4px">Line-by-Line Corrections Highlighted on Photo:</div>`;
@@ -11767,19 +12217,99 @@ Answer in 3 crisp, encouraging spoken sentences with zero markdown symbols.`;
   scanState.followupBusy = false; render(true);
 }
 
+function buildMissingComplexityPrompt(missingTime, missingSpace) {
+  if (S.hinglish) {
+    if (missingTime && missingSpace) {
+      return "Aapne page par Time Complexity aur Space Complexity nahi likhi hai. Interview mein yeh dono batana zaroori hota hai — please mic on karke bataiye is code ki Time aur Space complexity kya hogi?";
+    }
+    if (missingTime) {
+      return "Aapne Space Complexity likh di hai, lekin Time Complexity page par miss ho gayi hai. Please boliye is solution ki Time Complexity kya hogi?";
+    }
+    return "Aapne Time Complexity likh di hai, lekin Space Complexity page par miss ho gayi hai. Please boliye is solution ki Space Complexity kya hogi?";
+  }
+  if (missingTime && missingSpace) {
+    return "I noticed you did not write the Time and Space Complexity on your notebook page. In interviews we always state both — please tap Speak and tell me the Time and Space Complexity of your solution.";
+  }
+  if (missingTime) {
+    return "You noted the Space Complexity, but Time Complexity is missing on your page. Please tell me aloud what the Time Complexity is.";
+  }
+  return "You noted the Time Complexity, but Space Complexity is missing on your page. Please tell me aloud what the Space Complexity is.";
+}
+
+async function submitComplexityAnswer() {
+  const el = document.getElementById("complexityAnsBox");
+  const ans = (el ? el.value : scanState.complexityAns || "").trim();
+  if (!ans || !scanState.result) { showToast("Speak or type your Time & Space complexity first"); return; }
+  scanState.complexityAns = ans;
+  scanState.complexityBusy = true; render(true);
+  const r = scanState.result;
+  const g = guideFor(scanState.question);
+  const expectedTime = r.timeComplexity || g.complexity;
+  const expectedSpace = r.spaceComplexity || "O(n)";
+
+  let feedback = "";
+  let passed = false;
+  if (K.geminiKey || K.groqKey) {
+    try {
+      const prompt = `Problem: "${scanState.question}". Expected written-code complexity: Time ${expectedTime}, Space ${expectedSpace}.
+The learner forgot to write complexity on their paper and just answered vocally: "${ans}".
+${languageAndToneInstruction()}
+Start your reply with "[CORRECT]" if their stated Time & Space complexity is accurate, or "[NEEDS_FIX]" otherwise, followed by 2 concise spoken sentences (zero markdown) confirming or gently correcting their Big-O analysis.`;
+      const rep = await callAiProviders([{ role: "user", text: prompt }]);
+      passed = /^\[CORRECT\]/i.test(rep.text.trim());
+      feedback = rep.text.replace(/^\[(CORRECT|NEEDS_FIX)\]\s*/i, "").trim();
+    } catch (e) {
+      // Fall through to deterministic evaluator
+    }
+  }
+  if (!feedback) {
+    const norm = ans.toLowerCase().replace(/\s+/g, "");
+    const tNorm = expectedTime.toLowerCase().replace(/\s+/g, "").match(/o\([^)]+\)/)?.[0] || "o(n)";
+    const sNorm = expectedSpace.toLowerCase().replace(/\s+/g, "").match(/o\([^)]+\)/)?.[0] || "o(n)";
+    const gotTime = norm.includes(tNorm) || (tNorm === "o(n)" && /orderofn|bigoofn|linear/.test(norm));
+    const gotSpace = norm.includes(sNorm) || (sNorm === "o(n)" && /orderofn|bigoofn|linear/.test(norm)) || (sNorm === "o(1)" && /constant|o\(1\)/.test(norm));
+    passed = gotTime && gotSpace;
+    if (passed) {
+      feedback = S.hinglish
+        ? `Bilkul sahi analysis! Time ${expectedTime} aur Space ${expectedSpace} exact match karte hain. Agli baar notebook ke bottom par dono zaroor likh dijiyega.`
+        : `Accurate analysis! Both Time ${expectedTime} and Space ${expectedSpace} match your implementation. Remember to jot both at the bottom of your notebook next time.`;
+    } else {
+      feedback = S.hinglish
+        ? `Acha attempt hai, lekin dhyan dijiye: is code ki expected complexity Time ${expectedTime} aur Space ${expectedSpace} hai. Loop iterations aur extra data structure size dono ko alag-alag count karna zaroori hai.`
+        : `Good effort, though let's refine it: this solution runs in Time ${expectedTime} and Space ${expectedSpace}. Always count loop iterations separately from any auxiliary data structure or recursion stack.`;
+    }
+  }
+
+  scanState.complexityFeedback = feedback;
+  scanState.complexityVerified = passed;
+  scanState.complexityBusy = false;
+  recordCompetencySignal({
+    axis: "complexity",
+    delta: passed ? 8 : -3,
+    strengthTags: passed ? ["Big-O Complexity Analysis"] : [],
+    struggleTags: passed ? [] : ["Big-O Complexity Analysis"]
+  });
+  save();
+  render(true);
+  speakText(feedback);
+}
+
 async function analyzeScannedCode() {
   if (!scanState.imageDataUrl || scanState.busy) return;
-  scanState.busy = true; scanState.error = ""; scanState.showPenMarks = true; render(true);
+  scanState.busy = true; scanState.error = ""; scanState.showPenMarks = true;
+  scanState.complexityAns = ""; scanState.complexityFeedback = ""; scanState.complexityVerified = false;
+  render(true);
   const g = guideFor(scanState.question);
 
   if (K.geminiKey) {
-    const scanKey = "scan_v3|" + quickHash(`${scanState.question}|${S.hinglish}|${scanState.imageDataUrl.slice(0, 400)}|${scanState.imageDataUrl.length}`);
+    const scanKey = "scan_v4|" + quickHash(`${scanState.question}|${S.hinglish}|${scanState.imageDataUrl.slice(0, 400)}|${scanState.imageDataUrl.length}`);
     if (aiTextCache[scanKey]) {
       cacheStats.aiHits++;
       scanState.result = { ...aiTextCache[scanKey].result, provider: "Gemini Vision · Cached ⚡" };
       scanState.busy = false;
       render(true);
-      speakText(scanState.result.spokenFeedback);
+      const voiceLine = scanState.result.spokenFeedback + (scanState.result.complexityPrompt ? " " + scanState.result.complexityPrompt : "");
+      speakText(voiceLine);
       showToast("Loaded graded paper from cache — 0 Vision API calls!");
       return;
     }
@@ -11787,12 +12317,15 @@ async function analyzeScannedCode() {
       const base64 = scanState.imageDataUrl.split(",")[1];
       const prompt = `You are a respectful, encouraging senior Java interview mentor grading a photographed handwritten solution for "${scanState.question}" (Target pattern: ${g.pattern}, Target complexity: ${g.complexity}).
 ${languageAndToneInstruction()}
-Inspect the exact image carefully and return ONLY valid JSON matching this schema:
+Inspect the exact image carefully — check BOTH the Java code AND whether the learner explicitly wrote Time Complexity and Space Complexity on the notebook page. Return ONLY valid JSON matching this schema:
 {
   "verdict": "alone" | "hint" | "failed",
   "score": integer 0-100,
-  "timeComplexity": "e.g. O(n)",
-  "spaceComplexity": "e.g. O(n)",
+  "timeComplexity": "actual time complexity of their written code, e.g. O(n)",
+  "spaceComplexity": "actual space complexity of their written code, e.g. O(n)",
+  "timeComplexityWritten": boolean (true ONLY if the learner explicitly wrote time complexity on the page, else false),
+  "spaceComplexityWritten": boolean (true ONLY if the learner explicitly wrote space complexity on the page, else false),
+  "complexityPrompt": "If timeComplexityWritten is false OR spaceComplexityWritten is false, write 1 polite spoken sentence asking the learner aloud for the missing Time and/or Space complexity (strictly obeying the language mode above, zero markdown). Otherwise empty string.",
   "spokenFeedback": "3 concise, respectful, encouraging spoken sentences (zero markdown, zero asterisks, zero slang) praising what worked and clearly explaining any line-level correction. Strictly obey the language mode above.",
   "annotations": [
     { "yPercent": integer 12-88 estimating vertical line position on the photo, "type": "correct" | "warning" | "bug", "label": "short <=28 char margin mark in the selected language", "fix": "corrected Java line if bug/warning, else empty string" }
@@ -11808,7 +12341,7 @@ Inspect the exact image carefully and return ONLY valid JSON matching this schem
             { text: prompt },
             { inlineData: { mimeType: scanState.mimeType, data: base64 } }
           ]}],
-          generationConfig: { temperature: 0.25, maxOutputTokens: 1000, responseMimeType: "application/json" }
+          generationConfig: { temperature: 0.25, maxOutputTokens: 1100, responseMimeType: "application/json" }
         })
       });
       const j = await r.json();
@@ -11816,12 +12349,20 @@ Inspect the exact image carefully and return ONLY valid JSON matching this schem
       const rawTxt = j.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
       const parsed = JSON.parse(rawTxt.replace(/^```json\s*|\s*```$/g, ""));
       const verdict = ["alone", "hint", "failed"].includes(parsed.verdict) ? parsed.verdict : "hint";
+      const tcWritten = parsed.timeComplexityWritten !== false;
+      const scWritten = parsed.spaceComplexityWritten !== false;
+      const cPrompt = (!tcWritten || !scWritten)
+        ? (parsed.complexityPrompt || buildMissingComplexityPrompt(!tcWritten, !scWritten))
+        : "";
       scanState.result = {
         provider: "Gemini Vision",
         verdict,
         score: Number(parsed.score) || (verdict === "alone" ? 90 : verdict === "hint" ? 65 : 40),
         timeComplexity: parsed.timeComplexity || g.complexity,
         spaceComplexity: parsed.spaceComplexity || "O(n)",
+        timeComplexityWritten: tcWritten,
+        spaceComplexityWritten: scWritten,
+        complexityPrompt: cPrompt,
         spokenFeedback: parsed.spokenFeedback || "Nice attempt! Check the highlighted corrections on your notebook photo.",
         annotations: Array.isArray(parsed.annotations) ? parsed.annotations.slice(0, 4) : [],
         strengthTags: Array.isArray(parsed.strengthTags) ? parsed.strengthTags : [],
@@ -11832,7 +12373,7 @@ Inspect the exact image carefully and return ONLY valid JSON matching this schem
       applyPaperGradeToMemory(scanState.question, scanState.result);
       scanState.busy = false;
       render(true);
-      speakText(scanState.result.spokenFeedback);
+      speakText(scanState.result.spokenFeedback + (cPrompt ? " " + cPrompt : ""));
       return;
     } catch (e) {
       scanState.error = "Gemini Vision error: " + e.message;
@@ -11841,25 +12382,29 @@ Inspect the exact image carefully and return ONLY valid JSON matching this schem
     }
   }
 
-  // Prototype Offline Demo Red-Pen Review (supports both Buggy & Clean samples!)
+  // Prototype Offline Demo Red-Pen Review (supports both Buggy [missing Big-O] & Clean [includes Big-O] samples!)
   await new Promise(res => setTimeout(res, 500));
   if (scanState.sampleKind === "buggy") {
+    const cPrompt = buildMissingComplexityPrompt(true, true);
     scanState.result = {
       provider: "Demo Red-Pen Vision",
       verdict: "hint",
       score: 62,
       timeComplexity: "O(n)",
       spaceComplexity: "O(n)",
+      timeComplexityWritten: false,
+      spaceComplexityWritten: false,
+      complexityPrompt: cPrompt,
       spokenFeedback: S.hinglish
         ? "HashMap choose karna bilkul sahi decision tha. Red pen mark line 5 par dekhiye: aapne map.put ko containsKey check se pehle likh diya hai, jisse nums=[3,3], target=6 par self-pair bug aayega. Saath hi end mein default return new int[]{} add kar dijiye — baaki approach solid hai."
         : "Choosing a HashMap is the right approach. Please check the red-pen mark on line 5: calling map.put before containsKey creates a self-pair bug on [3,3] with target 6. Also add the fallback return new int[]{} at the end — the rest of your structure is solid.",
       annotations: [
         { yPercent: 25, type: "correct", label: "✓ Great HashMap choice", fix: "" },
         { yPercent: 40, type: "bug", label: "✗ Self-pair bug! Put AFTER check", fix: "Move map.put(nums[i], i); BELOW the if (map.containsKey(need)) block!" },
-        { yPercent: 82, type: "warning", label: "⚠ Missing fallback return", fix: "return new int[]{}; // required to compile in Java" }
+        { yPercent: 82, type: "warning", label: "⚠ Missing return + Big-O", fix: "return new int[]{}; // Time: O(n), Space: O(n)" }
       ],
       strengthTags: ["HashMap Pattern", "Java Generics"],
-      struggleTags: ["Self-Pair Edge Case", "Fallback Return"]
+      struggleTags: ["Self-Pair Edge Case", "Missing Time & Space Big-O"]
     };
   } else {
     scanState.result = {
@@ -11868,6 +12413,9 @@ Inspect the exact image carefully and return ONLY valid JSON matching this schem
       score: 96,
       timeComplexity: "O(n)",
       spaceComplexity: "O(n)",
+      timeComplexityWritten: true,
+      spaceComplexityWritten: true,
+      complexityPrompt: "",
       spokenFeedback: S.hinglish
         ? "Bahut achha kaam kiya hai — aapka Java code clean aur interview-ready hai. Pehle containsKey check karke baad mein map.put likhne se duplicate edge case [3,3] cleanly handle ho gaya hai. Time O(n) aur Space O(n) dono optimal hain."
         : "Well done — your Java solution is clean and interview-ready. Checking containsKey before map.put handles duplicate cases like [3,3] safely, and both Time O(n) and Space O(n) are optimal.",
@@ -11883,7 +12431,7 @@ Inspect the exact image carefully and return ONLY valid JSON matching this schem
   applyPaperGradeToMemory(scanState.question, scanState.result);
   scanState.busy = false;
   render(true);
-  speakText(scanState.result.spokenFeedback);
+  speakText(scanState.result.spokenFeedback + (scanState.result.complexityPrompt ? " " + scanState.result.complexityPrompt : ""));
 }
 
 function renderVoiceStudio() {
