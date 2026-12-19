@@ -1430,6 +1430,7 @@ private fun TeacherSessionScreen(
                             prepActive = ui.prepActive,
                             prepDone = ui.prepDone,
                             prepTotal = ui.prepTotal,
+                            externalPaused = ui.fullscreenSpec != null,
                             autoPlayOnStart = false,
                             initialFrameIndex = ui.fullscreenFrameIndex,
                             onFrameChange = { vm.setFullscreenFrameIndex(it) },

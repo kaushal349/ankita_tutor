@@ -111,6 +111,7 @@ fun WhiteboardPlayer(
     prepDone: Int,
     prepTotal: Int,
     isFullscreen: Boolean = false,
+    externalPaused: Boolean = false,
     autoPlayOnStart: Boolean = false,
     initialFrameIndex: Int = 0,
     onFrameChange: (Int) -> Unit = {},
@@ -132,15 +133,27 @@ fun WhiteboardPlayer(
     if (frames.isEmpty()) return
 
     var frameIndex by remember(spec) { mutableIntStateOf(initialFrameIndex.coerceIn(0, frames.lastIndex)) }
-    var playing by remember(spec) { mutableStateOf(autoPlayOnStart) }
+    var playing by remember(spec) { mutableStateOf(autoPlayOnStart && !externalPaused) }
     var doubtOpen by remember(spec) { mutableStateOf(false) }
     var doubtDraft by remember(spec) { mutableStateOf("") }
     var wasPlayingBeforeDoubt by remember(spec) { mutableStateOf(false) }
     val safeIndex = frameIndex.coerceIn(0, frames.lastIndex)
     val frame = frames[safeIndex]
 
-    LaunchedEffect(safeIndex) {
-        onFrameChange(safeIndex)
+    // When Fullscreen Cinema opens over this portrait player, immediately pause portrait playback so
+    // the two players NEVER collide on speechSeq/MediaPlayer! When Fullscreen closes, sync slide index.
+    LaunchedEffect(externalPaused) {
+        if (externalPaused) {
+            playing = false
+        } else {
+            frameIndex = initialFrameIndex.coerceIn(0, frames.lastIndex)
+        }
+    }
+
+    LaunchedEffect(safeIndex, externalPaused) {
+        if (!externalPaused) {
+            onFrameChange(safeIndex)
+        }
     }
 
     // Progressive marker-drawing stroke animation (0f -> 1f on every slide change!)
@@ -173,8 +186,8 @@ fun WhiteboardPlayer(
         onDispose { onStopSpeaking() }
     }
 
-    LaunchedEffect(playing, safeIndex, narrateEnabled, hinglish, spec) {
-        if (!playing) return@LaunchedEffect
+    LaunchedEffect(playing, externalPaused, safeIndex, narrateEnabled, hinglish, spec) {
+        if (!playing || externalPaused) return@LaunchedEffect
         val speech = frameSpeechText(frame, hinglish)
         if (narrateEnabled) {
             val doneSignal = CompletableDeferred<Unit>()
@@ -210,15 +223,20 @@ fun WhiteboardPlayer(
     val highlightCol = if (chalkMode) Color(0xFFFACC15) else Color(0xFFD97706)
     val dangerCol = if (chalkMode) Color(0xFFFB7185) else Color(0xFFDC2626)
 
-    val captionText = frameDisplayCaption(frame, hinglish)
-    val noteText = frameDisplayNote(frame, hinglish)
+    val captionText = remember(frame.caption, hinglish) {
+        cleanMath(frameDisplayCaption(frame, hinglish)).replace("->", "→")
+    }
+    val noteText = remember(frame.note, hinglish) {
+        cleanMath(frameDisplayNote(frame, hinglish)).replace("->", "→")
+    }
+    val hPad = if (isFullscreen) 18.dp else 12.dp
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = if (isFullscreen) RoundedCornerShape(0.dp) else RoundedCornerShape(20.dp),
+        shape = if (isFullscreen) RoundedCornerShape(18.dp) else RoundedCornerShape(20.dp),
         color = boardBg,
-        border = if (isFullscreen) null else BorderStroke(1.2.dp, boardBorder),
-        shadowElevation = if (isFullscreen) 0.dp else 3.dp,
+        border = BorderStroke(1.2.dp, boardBorder),
+        shadowElevation = if (isFullscreen) 6.dp else 3.dp,
     ) {
         Column(
             modifier = if (isFullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
@@ -228,7 +246,7 @@ fun WhiteboardPlayer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(boardSurface.copy(alpha = 0.85f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = hPad, vertical = if (isFullscreen) 8.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -349,7 +367,11 @@ fun WhiteboardPlayer(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = if (isFullscreen) 76.dp else 64.dp),
+                        .padding(
+                            start = if (isFullscreen) 16.dp else 4.dp,
+                            end = if (isFullscreen) 16.dp else 4.dp,
+                            bottom = if (isFullscreen) 82.dp else 64.dp,
+                        ),
                 ) {
                     drawDotGrid(chalkMode)
                     drawSketchDiagram(
@@ -380,7 +402,7 @@ fun WhiteboardPlayer(
                                 ),
                             ),
                         )
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = if (isFullscreen) 20.dp else 14.dp, vertical = 10.dp),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
@@ -531,7 +553,7 @@ fun WhiteboardPlayer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(boardSurface)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = hPad, vertical = if (isFullscreen) 10.dp else 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 // Segmented chapter scrubber bar

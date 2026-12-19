@@ -361,6 +361,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openFullscreenBoard(spec: AnimationSpec, startFrame: Int = _ui.value.fullscreenFrameIndex) {
+        stopSpeaking()
         _ui.update { it.copy(fullscreenSpec = spec, fullscreenFrameIndex = startFrame.coerceAtLeast(0)) }
     }
 
@@ -369,6 +370,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun closeFullscreenBoard() {
+        stopSpeaking()
         _ui.update { it.copy(fullscreenSpec = null) }
     }
 
@@ -405,9 +407,10 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
 
             Learner's doubt: "$q"
 
-            Respond like a warm, crystal-clear Indian CS teacher answering a raised hand in class:
-            1) Directly answer their exact doubt in 3-5 crisp sentences with a concrete mini-example (explicitly state any crucial precondition like sorted input, non-negative weights, or edge cases if relevant!).
-            2) End with 1 short 1-line confirmation check ("Does that make sense before we resume?").
+            Respond like a focused, warm Indian CS teacher who keeps the classroom syllabus on track:
+            - If the doubt is directly about "$topicTitle" or this slide: answer clearly in 3-4 crisp sentences with a tiny concrete example (including any key precondition).
+            - If the doubt asks about a separate side-topic (e.g. a different algorithm/concept): give a brief, helpful 2-sentence side-clarification (without going deep into that separate topic), mention that it has its own dedicated lesson, and smoothly bring the student back to "$topicTitle".
+            - End with 1 short line ("Ready to resume Slide?").
         """.trimIndent()
 
         viewModelScope.launch {

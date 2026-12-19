@@ -50,6 +50,8 @@ data class SimulatedStudentAudit(
     val redraftDirective: String = "",
     val semanticConfidence: Int = rewardScore,
     val missingCrucialConcepts: List<String> = emptyList(),
+    val topicFocusScore: Int = rewardScore,
+    val offTopicDriftIssues: List<String> = emptyList(),
 )
 
 class AiRateLimitException(
@@ -825,18 +827,32 @@ class AiTutorClient(
         for (raw in slideTexts) {
             val spoken = normalizeForSpeech(raw)
             val cacheFile = ttsCacheFile(config.geminiTtsModel, config.tutorVoice, style, spoken)
-            if (cacheFile != null && cacheFile.exists() && cacheFile.length() > 0) {
+            if (cacheFile != null && cacheFile.exists() && cacheFile.length() >= 12) {
                 ready++
                 onProgress(ready, total)
                 continue
             }
             if (ready > 0 && paceDelayMs > 0) kotlinx.coroutines.delay(paceDelayMs)
-            val res = synthesizeNaturalSpeech(config, raw, hinglish)
-            if (res.isSuccess) {
+            // Retry politely across RPM cooldowns so ALL slides stay on the EXACT SAME uniform studio voice!
+            var cachedSlide = false
+            val backoffDelaysMs = longArrayOf(0L, 12_000L, 25_000L, 40_000L)
+            for (attempt in backoffDelaysMs.indices) {
+                if (attempt > 0) kotlinx.coroutines.delay(backoffDelaysMs[attempt])
+                val res = synthesizeNaturalSpeech(config, raw, hinglish)
+                if (res.isSuccess) {
+                    cachedSlide = true
+                    break
+                }
+                val errMsg = res.exceptionOrNull()?.message.orEmpty()
+                val isTransientRpm = errMsg.contains("429") || errMsg.contains("503") ||
+                    errMsg.contains("rate limit", ignoreCase = true) || errMsg.contains("quota", ignoreCase = true)
+                if (!isTransientRpm) break
+            }
+            if (cachedSlide) {
                 ready++
                 onProgress(ready, total)
             } else {
-                break // Stop politely on rate-limit; already-cached slides remain on disk
+                break // Daily quota exhausted after retries; keep all already-cached studio slides on disk
             }
         }
         return ready
@@ -1002,10 +1018,10 @@ class AiTutorClient(
             ADAPTIVE TOPIC DEPTH PROFILE: $depthTarget
             $replayBlock
             $redraftBlock
-            CRITICAL SEMANTIC COMPLETENESS & PRECONDITION RULES (ZERO OMISSIONS!):
+            CRITICAL SEMANTIC COMPLETENESS, PRECONDITION & TOPIC SCOPE RULES (ZERO OMISSIONS, ZERO DERAILMENT!):
+            - TOPIC SCOPE DISCIPLINE: Stay 100% anchored on "${baseTopic.title}". When referencing another algorithm as a supporting example (e.g., mentioning halving / Binary Search while teaching Big-O O(log n)), state its key precondition in ONE crisp sentence (e.g., "note: discarding half requires the array to be sorted") — NEVER derail into teaching that other algorithm in full depth!
             - NEVER skip mandatory preconditions, assumptions, or failure conditions when giving an example!
-              * Example: If explaining O(log n) or Binary Search, you MUST explicitly state the precondition that the data MUST be sorted (or satisfy a monotonic predicate) and explain what breaks if it is unsorted.
-              * Example: If explaining Dijkstra's, explicitly state non-negative edge weights; for Sliding Window, state the monotonic expand/shrink property; for HashMap, state equals/hashCode & worst-case O(n) collisions; for DP, state optimal substructure + overlapping subproblems; for MySQL indexes, state leftmost prefix + cardinality; for Spring @Transactional, state proxy self-invocation trap.
+              * Example: In Big-O O(log n), mention in 1 sentence that halving requires sorted order, then immediately return to Big-O growth/constraints. In the dedicated Binary Search topic, teach sorted/monotonic precondition + mid overflow + loop invariants deeply. In Dijkstra's, state non-negative weights; in Sliding Window, state monotonic expand/shrink; in HashMap, state equals/hashCode & worst-case O(n) collisions; in DP, state optimal substructure + overlapping subproblems.
             - ALL visible text fields (`useCaseEn`, `step1Title`, `step1Body`, `step2Title`, `step2Body`, `frames[].caption`, `frames[].note`) MUST be 100% clean, crisp English (ZERO Hindi/Devanagari script in visible fields).
             - Build real-world engineering context FIRST (exact scale numbers like n = 10^6, latency budgets in ms, why naive fails) BEFORE dropping jargon or code.
             - Provide progressive whiteboard visual frames matching the Adaptive Topic Depth Profile above (`kind`: "row" | "stack" | "tree" | "graph" | "grid" | "flow"):
@@ -1143,26 +1159,32 @@ class AiTutorClient(
             Check whether the draft ACTUALLY explains EACH one explicitly — do NOT give credit if it's only implied!
             Put every missed or vague precondition/concept into `missingCrucialConcepts`, and compute `semanticConfidence` (0-100) = round(100 * covered / total).
 
-            STEP B — DUAL-PERSONA RUBRIC (0-100):
+            STEP B — TOPIC FOCUS & ANTI-DRIFT AUDIT (CRITICAL!):
+            Check EVERY frame and section to ensure "${draftTopic.title}" remains the sole main subject.
+            Supporting examples from another algorithm (e.g., mentioning halving / Binary Search inside Big-O) are allowed ONLY as a 1-sentence illustration + 1-sentence precondition (e.g. "requires sorted order"). If 2 or more frames drift into teaching a different algorithm's mechanics, flag them in `offTopicDriftIssues` and score `topicFocusScore` <= 70!
+
+            STEP C — DUAL-PERSONA RUBRIC (0-100):
             Persona A (First-Time Struggling Beginner — beginnerScore 0-100):
             1) Does the intro build everyday story context BEFORE dropping jargon?
             2) Is every visible sentence 100% clean English (ZERO Hindi/Devanagari script)?
             3) If a student misses the cross-question, is the recovery analogy genuinely simpler and different?
             Persona B (Strict FAANG Java Interviewer — interviewerScore 0-100):
-            4) DEPTH & COMPLETENESS GATE: Does this lesson meet its Adaptive Topic Depth Profile (>= 10 frames, concrete numerical traces, explicit preconditions, 2 complete Java solutions, rigorous Time/Space Big-O proofs)? If shallow (< 10 frames) OR any crucial precondition is missing (`missingCrucialConcepts` non-empty), cap `interviewerScore` <= 72 and `rewardScore` <= 76 so Stage 2b rewrites it completely!
+            4) DEPTH, COMPLETENESS & FOCUS GATE: Does this lesson meet its Adaptive Topic Depth Profile (>= 10 frames, concrete numerical traces, explicit preconditions in 1 crisp sentence for supporting examples WITHOUT derailing into teaching a separate topic like Binary Search inside Big-O, 2 complete Java solutions, rigorous Time/Space Big-O proofs)? If shallow (< 10 frames), off-topic/derailed (`offTopicDriftIssues` non-empty), OR any crucial precondition is missing (`missingCrucialConcepts` non-empty), cap `interviewerScore` <= 72 and `rewardScore` <= 76 so Stage 2b rewrites it cleanly!
             5) Does it proactively guard against the learner's recurring blind spots (if listed above)?
 
-            Set `rewardScore` = min(average(beginnerScore, interviewerScore, semanticConfidence), 76 if missingCrucialConcepts is non-empty else 100).
-            If rewardScore < 85 or missingCrucialConcepts is non-empty, write a sharp `redraftDirective` telling Stage 2b every exact precondition/depth gap to add.
+            Set `rewardScore` = min(average(beginnerScore, interviewerScore, semanticConfidence, topicFocusScore), 76 if missingCrucialConcepts or offTopicDriftIssues is non-empty else 100).
+            If rewardScore < 85, missingCrucialConcepts is non-empty, or offTopicDriftIssues is non-empty, write a sharp `redraftDirective` telling Stage 2b every exact gap or tangent to fix.
 
             Return ONLY valid JSON:
             {
               "beginnerScore": 0-100 integer,
               "interviewerScore": 0-100 integer,
               "semanticConfidence": 0-100 integer,
+              "topicFocusScore": 0-100 integer,
               "rewardScore": 0-100 integer,
               "missingCrucialConcepts": ["exact missing precondition, edge case, or concept (empty array if 100% covered)"],
-              "redraftDirective": "Specific rewrite instructions if rewardScore < 85 or any crucial concept is missing, else empty string",
+              "offTopicDriftIssues": ["any frame/section that drifted into teaching a separate topic (empty array if 100% focused)"],
+              "redraftDirective": "Specific rewrite instructions if rewardScore < 85, else empty string",
               "fixesApplied": ["1 to 3 concise improvements made after semantic + dual-persona audit"],
               "improvedUseCaseEn": "Tighter, warmer story-first everyday context in 100% English (or keep if already great)",
               "improvedAltBody": "Genuinely simpler everyday recovery analogy in 100% English if a student gets stuck",
@@ -1186,9 +1208,13 @@ class AiTutorClient(
             val begScore = safeStr(obj["beginnerScore"])?.toIntOrNull()?.coerceIn(40, 100) ?: score
             val intScore = safeStr(obj["interviewerScore"])?.toIntOrNull()?.coerceIn(40, 100) ?: score
             val semConf = safeStr(obj["semanticConfidence"])?.toIntOrNull()?.coerceIn(40, 100) ?: score
+            val focusScore = safeStr(obj["topicFocusScore"])?.toIntOrNull()?.coerceIn(40, 100) ?: score
             val missingConcepts = (obj["missingCrucialConcepts"] as? JsonArray).orEmpty()
                 .mapNotNull { safeStr(it)?.trim()?.takeIf { s -> s.isNotBlank() } }
                 .take(6)
+            val driftIssues = (obj["offTopicDriftIssues"] as? JsonArray).orEmpty()
+                .mapNotNull { safeStr(it)?.trim()?.takeIf { s -> s.isNotBlank() } }
+                .take(5)
             val redraftDir = safeStr(obj["redraftDirective"])?.trim().orEmpty()
             val fixes = (obj["fixesApplied"] as? JsonArray).orEmpty()
                 .mapNotNull { safeStr(it)?.takeIf { s -> s.isNotBlank() } }
@@ -1211,17 +1237,19 @@ class AiTutorClient(
                     altExample = safeEn("improvedTypedAltExample", draftTopic.typed.altExample),
                 ),
             )
-            // Enforce hard semantic gate in code too: missing crucial concepts cap overall score <= 78
-            val gatedScore = if (missingConcepts.isNotEmpty()) score.coerceAtMost(78) else score
+            // Enforce hard semantic + topic-focus gate in code too: missing concepts or off-topic drift cap score <= 78
+            val gatedScore = if (missingConcepts.isNotEmpty() || driftIssues.isNotEmpty()) score.coerceAtMost(78) else score
             SimulatedStudentAudit(
                 rewardScore = gatedScore,
                 patchedTopic = patched,
-                fixesApplied = fixes.ifEmpty { listOf("Verified preconditions, story-first context & recovery analogies") },
+                fixesApplied = fixes.ifEmpty { listOf("Verified topic focus, preconditions & recovery analogies") },
                 beginnerScore = begScore,
                 interviewerScore = intScore,
                 redraftDirective = redraftDir,
                 semanticConfidence = semConf,
                 missingCrucialConcepts = missingConcepts,
+                topicFocusScore = focusScore,
+                offTopicDriftIssues = driftIssues,
             )
         }
     }

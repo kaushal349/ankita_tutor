@@ -24,10 +24,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -496,9 +498,16 @@ private fun PrepBoardRoot(
         }
     }
 
-        // Dedicated 100% Fullscreen Landscape Cinema Whiteboard Overlay (above Scaffold so slide state & toasts survive!)
+        // Dedicated Fullscreen Landscape Cinema Whiteboard Overlay with safe display-cutout & corner margins!
         if (fullscreenSpec != null) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(if (ui.chalkMode) Color(0xFF06110E) else Color(0xFF101816))
+                    .displayCutoutPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+            ) {
                 WhiteboardPlayer(
                     spec = fullscreenSpec,
                     hinglish = ui.progress.hinglish,
@@ -509,6 +518,7 @@ private fun PrepBoardRoot(
                     prepDone = ui.prepDone,
                     prepTotal = ui.prepTotal,
                     isFullscreen = true,
+                    autoPlayOnStart = true,
                     initialFrameIndex = ui.fullscreenFrameIndex,
                     onFrameChange = { vm.setFullscreenFrameIndex(it) },
                     doubtBusy = ui.boardDoubtBusy,

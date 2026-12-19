@@ -138,13 +138,20 @@ class MasterclassPrepWorker(
             }
 
             if (firstAudit != null) {
-                auditScore = minOf(firstAudit.rewardScore, firstAudit.semanticConfidence)
+                auditScore = minOf(firstAudit.rewardScore, firstAudit.semanticConfidence, firstAudit.topicFocusScore)
                 bestTopic = firstAudit.patchedTopic
                 val needsRedraft = firstAudit.rewardScore < 85 ||
                     firstAudit.semanticConfidence < 85 ||
-                    firstAudit.missingCrucialConcepts.isNotEmpty()
+                    firstAudit.topicFocusScore < 85 ||
+                    firstAudit.missingCrucialConcepts.isNotEmpty() ||
+                    firstAudit.offTopicDriftIssues.isNotEmpty()
                 if (needsRedraft) {
                     val directive = buildString {
+                        if (firstAudit.offTopicDriftIssues.isNotEmpty()) {
+                            append("REMOVE OFF-TOPIC DRIFT (stay strictly anchored on ${baseTopic.title}; keep supporting examples to 1-sentence preconditions): ")
+                            append(firstAudit.offTopicDriftIssues.joinToString("; "))
+                            append(". ")
+                        }
                         if (firstAudit.missingCrucialConcepts.isNotEmpty()) {
                             append("MISSING CRUCIAL CONCEPTS / PRECONDITIONS THAT MUST BE EXPLICITLY TAUGHT: ")
                             append(firstAudit.missingCrucialConcepts.joinToString("; "))
@@ -154,7 +161,7 @@ class MasterclassPrepWorker(
                         if (firstAudit.fixesApplied.isNotEmpty()) append("Required fixes: ${firstAudit.fixesApplied.joinToString("; ")}")
                     }.trim()
                     publishProgress(
-                        "Stage 2b/3 · Semantic Confidence ${firstAudit.semanticConfidence}% — Plugging ${firstAudit.missingCrucialConcepts.size.coerceAtLeast(1)} gap(s)...",
+                        "Stage 2b/3 · Focus ${firstAudit.topicFocusScore}% · Semantic ${firstAudit.semanticConfidence}% — Refining...",
                         4,
                         10,
                         indeterminate = true,
@@ -169,7 +176,7 @@ class MasterclassPrepWorker(
                         null
                     }
                     if (redraft != null) {
-                        publishProgress("Stage 2b/3 · Re-verifying semantic coverage...", 5, 10, indeterminate = true)
+                        publishProgress("Stage 2b/3 · Re-verifying focus & semantic coverage...", 5, 10, indeterminate = true)
                         val secondAudit = aiClient.simulateStudentAndRefineMasterclass(
                             config = cfg,
                             draftTopic = redraft,
@@ -178,8 +185,9 @@ class MasterclassPrepWorker(
                             if (err is CancellationException) throw err
                             null
                         }
-                        if (secondAudit != null && minOf(secondAudit.rewardScore, secondAudit.semanticConfidence) >= auditScore) {
-                            auditScore = minOf(secondAudit.rewardScore, secondAudit.semanticConfidence)
+                        val secondMin = secondAudit?.let { minOf(it.rewardScore, it.semanticConfidence, it.topicFocusScore) }
+                        if (secondAudit != null && secondMin != null && secondMin >= auditScore) {
+                            auditScore = secondMin
                             bestTopic = secondAudit.patchedTopic
                         } else if (secondAudit == null) {
                             bestTopic = redraft
@@ -206,11 +214,11 @@ class MasterclassPrepWorker(
         }
 
         if (cfg.geminiKey.isNotBlank() && slides.isNotEmpty()) {
-            publishProgress("Stage 3/3 · Caching offline voice audio (0/${slides.size})...", 0, slides.size, indeterminate = false)
+            publishProgress("Stage 3/3 · Caching uniform studio voice (0/${slides.size})...", 0, slides.size, indeterminate = false)
             try {
-                aiClient.preloadDeterministicSlides(cfg, slides, hinglish, paceDelayMs = 1500L) { done, total ->
+                aiClient.preloadDeterministicSlides(cfg, slides, hinglish, paceDelayMs = 4200L) { done, total ->
                     if (!isStopped) {
-                        val status = "Stage 3/3 · Caching offline audio ($done/$total)..."
+                        val status = "Stage 3/3 · Caching uniform studio voice ($done/$total)..."
                         setProgressAsync(
                             workDataOf(
                                 KEY_TOPIC_ID to topicId,
