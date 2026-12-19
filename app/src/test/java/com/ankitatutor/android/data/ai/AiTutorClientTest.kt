@@ -236,33 +236,46 @@ class AiTutorClientTest {
             ),
         )
 
+        val dummyAnim = com.ankitatutor.android.data.model.AnimationSpec(
+            title = "Anim",
+            kind = "row",
+            frames = listOf(com.ankitatutor.android.data.model.AnimationFrame("Cap", listOf("1", "2", "3"))),
+        )
+        val dummyMcq = com.ankitatutor.android.data.model.McqItem(
+            question = "Retry?",
+            options = listOf("A", "B"),
+            correctIndex = 0,
+            explanation = "Because A",
+        )
         val draft = com.ankitatutor.android.data.model.TeacherTopic(
             id = "bin_search",
             title = "Binary Search",
             pillar = "DSA",
+            day = 5,
+            goal = "Understand binary search halving invariant",
             useCaseEn = "Old intro",
-            step1 = com.ankitatutor.android.data.model.StepContent("Title", "Body", "Body"),
-            animation = com.ankitatutor.android.data.model.AnimationSpec(
-                title = "Anim",
-                kind = "row",
-                frames = listOf(com.ankitatutor.android.data.model.AnimationFrame("Cap", listOf("1", "2", "3"))),
-            ),
-            check = com.ankitatutor.android.data.model.QuickCheck(
+            step1 = com.ankitatutor.android.data.model.LessonStep("Title", "Body", "Body"),
+            animation = dummyAnim,
+            check = com.ankitatutor.android.data.model.CrossQuestionSpec(
                 question = "Q?",
                 options = listOf("A", "B"),
-                correct = 0,
+                correctIndex = 0,
+                explanation = "Exp",
                 altTitle = "Alt",
                 altBody = "Old alt",
+                altAnimation = dummyAnim,
+                retry = dummyMcq,
                 simple = "Old simple",
+                harder = dummyMcq,
             ),
-            step2 = com.ankitatutor.android.data.model.StepContent("S2", "B2", "B2"),
-            typed = com.ankitatutor.android.data.model.TypedCheck(
+            step2 = com.ankitatutor.android.data.model.LessonStep("S2", "B2", "B2"),
+            typed = com.ankitatutor.android.data.model.TypedExplainSpec(
                 prompt = "Explain",
                 rubric = emptyList(),
                 modelAnswer = "Model",
                 altExample = "Old ex",
+                retryPrompt = "Try again",
             ),
-            summary = "Sum",
         )
 
         val res = client.simulateStudentAndRefineMasterclass(
