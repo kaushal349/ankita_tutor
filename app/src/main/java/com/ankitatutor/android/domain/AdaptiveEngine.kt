@@ -1,5 +1,6 @@
 package com.ankitatutor.android.domain
 
+import com.ankitatutor.android.data.model.CompetencyGraph
 import com.ankitatutor.android.data.model.CurriculumData
 import com.ankitatutor.android.data.model.DsaGuide
 import com.ankitatutor.android.data.model.FlashcardSrsItem
@@ -72,6 +73,15 @@ object AdaptiveEngine {
             val m = masteryOf(progress, topic.id)
             m.due.isNotBlank() && m.due <= todayStr && m.status != "understood"
         }
+    }
+
+    fun nextTopicInfoOrNull(
+        curriculum: CurriculumData,
+        progress: UserProgress,
+        today: LocalDate = LocalDate.now(),
+    ): NextTopicRecommendation? {
+        if (curriculum.topics.isEmpty()) return null
+        return nextTopicInfo(curriculum, progress, today)
     }
 
     fun nextTopicInfo(
@@ -485,6 +495,33 @@ object AdaptiveEngine {
             else -> local.diag
         }
 
+        val mergedAxes = local.competencyGraph.axes.toMutableMap().apply {
+            remote.competencyGraph.axes.forEach { (k, v) ->
+                val cur = this[k] ?: 30
+                this[k] = max(cur, v)
+            }
+        }
+        val mergedStrengths = local.competencyGraph.strengths.toMutableMap().apply {
+            remote.competencyGraph.strengths.forEach { (k, v) ->
+                this[k] = max(this[k] ?: 0, v)
+            }
+        }
+        val mergedStruggles = local.competencyGraph.struggles.toMutableMap().apply {
+            remote.competencyGraph.struggles.forEach { (k, v) ->
+                this[k] = max(this[k] ?: 0, v)
+            }
+        }
+        val mergedScans = (local.competencyGraph.scanHistory + remote.competencyGraph.scanHistory)
+            .distinctBy { "${it.question}|${it.date}|${it.score}|${it.verdict}" }
+            .sortedByDescending { it.date }
+            .take(15)
+        val mergedCompetency = CompetencyGraph(
+            axes = mergedAxes,
+            strengths = mergedStrengths,
+            struggles = mergedStruggles,
+            scanHistory = mergedScans,
+        )
+
         return local.copy(
             done = mergedDone,
             checks = mergedChecks,
@@ -501,6 +538,7 @@ object AdaptiveEngine {
             redoSchedule = mergedRedo,
             flashcardSrs = mergedFlashSrs,
             chatHistory = if (remote.chatHistory.size > local.chatHistory.size) remote.chatHistory else local.chatHistory,
+            competencyGraph = mergedCompetency,
         )
     }
 }

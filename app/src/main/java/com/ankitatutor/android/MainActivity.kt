@@ -1,126 +1,165 @@
 package com.ankitatutor.android
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.app.Activity
-import android.content.ClipData
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.MediaStore
-import android.view.ViewGroup
-import android.webkit.JavascriptInterface
-import android.webkit.PermissionRequest
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
-import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.core.view.WindowInsetsControllerCompat
-import androidx.webkit.WebViewAssetLoader
-import com.ankitatutor.android.data.model.AiKeyConfig
-import com.ankitatutor.android.data.storage.SecureKeyStore
-import com.ankitatutor.android.notifications.StudyReminderScheduler
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.ankitatutor.android.ui.screens.AiTutorScreen
+import com.ankitatutor.android.ui.screens.LearnScreen
+import com.ankitatutor.android.ui.screens.PracticeScreen
+import com.ankitatutor.android.ui.screens.ProgressScreen
 import com.ankitatutor.android.ui.theme.AnkitaTutorTheme
-import com.ankitatutor.android.voice.VoiceCoachManager
-import org.json.JSONObject
+import com.ankitatutor.android.ui.theme.AppThemeId
+import com.ankitatutor.android.ui.theme.TutorTheme
+import com.ankitatutor.android.ui.viewmodel.LearnView
+import com.ankitatutor.android.ui.viewmodel.MainTab
+import com.ankitatutor.android.ui.viewmodel.PrepBoardUiState
+import com.ankitatutor.android.ui.viewmodel.PrepBoardViewModel
 import java.io.File
-import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
 
-    private lateinit var voiceCoach: VoiceCoachManager
-    private lateinit var assetLoader: WebViewAssetLoader
-    private lateinit var secureKeyStore: SecureKeyStore
-    private val ioExecutor = Executors.newSingleThreadExecutor()
-    private var webView: WebView? = null
+    private val vm: PrepBoardViewModel by viewModels()
 
-    private val surfaceBgColor = mutableStateOf(Color(0xFFF4F7F5))
-
-    private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingCameraUri: Uri? = null
-    private var pendingCameraFile: File? = null
-    private var pendingMicTargetId: String? = null
+    private var pendingMicTarget: String? = null
+    private var pendingMicCallback: ((String) -> Unit)? = null
 
-    private val fileChooserLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        val callback = filePathCallback
-        filePathCallback = null
-        val camUri = pendingCameraUri
-        val camFile = pendingCameraFile
+    private val takePictureLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicture(),
+    ) { saved ->
+        val uri = pendingCameraUri
         pendingCameraUri = null
-        pendingCameraFile = null
-        if (callback == null) return@registerForActivityResult
-
-        val uris: Array<Uri>? = when {
-            result.resultCode != Activity.RESULT_OK -> null
-            result.data?.clipData != null -> {
-                val clip = result.data!!.clipData!!
-                Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
-            }
-            result.data?.data != null -> arrayOf(result.data!!.data!!)
-            camUri != null && camFile != null && camFile.exists() && camFile.length() > 0L -> arrayOf(camUri)
-            else -> null
+        if (saved && uri != null) {
+            vm.loadPaperPhotoUri(uri)
+        } else if (!saved) {
+            vm.showToast("Camera capture cancelled")
         }
-        if (uris == null || uris.firstOrNull() != camUri) {
-            runCatching { camFile?.delete() }
-        }
-        callback.onReceiveValue(uris)
     }
 
-    private val audioPermissionLauncher = registerForActivityResult(
+    private val pickGalleryLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) vm.loadPaperPhotoUri(uri)
+    }
+
+    private val exportJsonLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val payload = vm.exportProgressJson()
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(payload.toByteArray(Charsets.UTF_8))
+                    } ?: throw IllegalStateException("Unable to open destination file")
+                }
+            }
+            res.onSuccess { vm.showToast("Progress exported to JSON!") }
+                .onFailure { vm.showToast("Export failed: ${it.message}") }
+        }
+    }
+
+    private val importJsonLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: throw IllegalStateException("Empty file")
+                }
+            }
+            res.onSuccess { raw -> vm.importProgressJson(raw) }
+                .onFailure { vm.showToast("Import failed: ${it.message}") }
+        }
+    }
+
+    private val micPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        val target = pendingMicTargetId
-        pendingMicTargetId = null
-        if (granted && target != null) {
-            beginNativeMic(target)
-        } else {
-            notifyMicError("Microphone permission denied.")
-            notifyMicEnded()
+        val target = pendingMicTarget
+        val cb = pendingMicCallback
+        pendingMicTarget = null
+        pendingMicCallback = null
+        if (granted && target != null && cb != null) {
+            vm.startListening(target, cb)
+        } else if (!granted) {
+            vm.showToast("Microphone permission is needed for voice practice")
         }
     }
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { /* Best effort for Android 13+ daily study nudges */ }
+    ) { _ -> Unit }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-
-        voiceCoach = VoiceCoachManager(this)
-        secureKeyStore = SecureKeyStore(applicationContext)
-        assetLoader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
-            .build()
-
-        // Clean up any leftover camera capture temp files from prior sessions
-        ioExecutor.execute {
-            runCatching {
-                cacheDir.listFiles { f -> f.name.startsWith("prepboard_paper_") }?.forEach { it.delete() }
-            }
+        savedInstanceState?.getString(KEY_PENDING_CAMERA_URI)?.let { raw ->
+            pendingCameraUri = Uri.parse(raw)
         }
+        enableEdgeToEdge()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -129,378 +168,354 @@ class MainActivity : ComponentActivity() {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
-        onBackPressedDispatcher.addCallback(
-            this,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    val wv = webView
-                    if (wv == null) {
-                        moveTaskToBack(true)
-                        return
-                    }
-                    wv.evaluateJavascript(
-                        "(function(){ return window.__handleAndroidBack ? window.__handleAndroidBack() : false; })()",
-                    ) { result ->
-                        if (result != "true") {
-                            moveTaskToBack(true)
-                        }
-                    }
-                }
-            },
-        )
-
         setContent {
-            AnkitaTutorTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = surfaceBgColor.value,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .safeDrawingPadding(),
-                    ) {
-                        AndroidView(
-                            modifier = Modifier.fillMaxSize(),
-                            factory = { ctx ->
-                                createPrepBoardWebView(ctx).also { webView = it }
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
+            val ui by vm.ui.collectAsStateWithLifecycle()
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun createPrepBoardWebView(context: android.content.Context): WebView {
-        return WebView(context).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                databaseEnabled = true
-                mediaPlaybackRequiresUserGesture = false
-                allowFileAccess = false
-                allowContentAccess = true
-                cacheMode = WebSettings.LOAD_DEFAULT
-                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            LaunchedEffect(ui.appTheme.isDark) {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !ui.appTheme.isDark
+                controller.isAppearanceLightNavigationBars = !ui.appTheme.isDark
             }
 
-            addJavascriptInterface(PrepBoardAndroidBridge(), "AndroidBridge")
-
-            webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(
-                    view: WebView?,
-                    request: WebResourceRequest,
-                ): WebResourceResponse? {
-                    return assetLoader.shouldInterceptRequest(request.url)
-                }
-
-                override fun shouldOverrideUrlLoading(
-                    view: WebView?,
-                    request: WebResourceRequest,
-                ): Boolean {
-                    val uri = request.url
-                    if (uri.host == "appassets.androidplatform.net") {
-                        return false
-                    }
-                    runCatching {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    }
-                    return true
-                }
-            }
-
-            webChromeClient = object : WebChromeClient() {
-                override fun onPermissionRequest(request: PermissionRequest?) {
-                    val req = request ?: return
-                    if (req.origin?.host != "appassets.androidplatform.net") {
-                        req.deny()
-                        return
-                    }
-                    val allowed = req.resources.filter { res ->
-                        when (res) {
-                            PermissionRequest.RESOURCE_AUDIO_CAPTURE ->
-                                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) ==
-                                    PackageManager.PERMISSION_GRANTED
-                            else -> false
-                        }
-                    }.toTypedArray()
-                    if (allowed.isNotEmpty()) req.grant(allowed) else req.deny()
-                }
-
-                override fun onShowFileChooser(
-                    webView: WebView?,
-                    callback: ValueCallback<Array<Uri>>?,
-                    fileChooserParams: FileChooserParams?,
-                ): Boolean {
-                    filePathCallback?.onReceiveValue(null)
-                    filePathCallback = callback
-                    pendingCameraUri = null
-                    pendingCameraFile = null
-
-                    val acceptTypes = fileChooserParams?.acceptTypes.orEmpty()
-                    val wantsImage = acceptTypes.any { it.contains("image", ignoreCase = true) }
-
-                    val contentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = if (wantsImage) "image/*" else "*/*"
-                    }
-
-                    val chooserIntent = Intent.createChooser(
-                        contentIntent,
-                        if (wantsImage) "Snap or pick notebook photo" else "Select PrepBoard JSON file",
-                    )
-
-                    if (wantsImage) {
-                        runCatching {
-                            val photoFile = File.createTempFile("prepboard_paper_", ".jpg", cacheDir)
-                            val photoUri = FileProvider.getUriForFile(
-                                this@MainActivity,
-                                "${packageName}.fileprovider",
-                                photoFile,
-                            )
-                            pendingCameraFile = photoFile
-                            pendingCameraUri = photoUri
-                            val captureIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                                putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
-                                clipData = ClipData.newRawUri("notebook_photo", photoUri)
-                                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            val resolved = packageManager.queryIntentActivities(
-                                captureIntent,
-                                PackageManager.MATCH_DEFAULT_ONLY,
-                            )
-                            resolved.forEach { info ->
-                                grantUriPermission(
-                                    info.activityInfo.packageName,
-                                    photoUri,
-                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                                )
-                            }
-                            chooserIntent.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(captureIntent))
-                        }
-                    }
-
-                    return runCatching {
-                        fileChooserLauncher.launch(chooserIntent)
-                        true
-                    }.getOrElse {
-                        filePathCallback?.onReceiveValue(null)
-                        filePathCallback = null
-                        pendingCameraUri = null
-                        pendingCameraFile = null
-                        false
-                    }
-                }
-            }
-
-            loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
-        }
-    }
-
-    private fun beginNativeMic(targetId: String) {
-        runOnUiThread {
-            voiceCoach.startListening(
-                onPartial = { partial ->
-                    val js = "window.__onAndroidMicResult && window.__onAndroidMicResult(${JSONObject.quote(targetId)}, ${JSONObject.quote(partial)}, false);"
-                    webView?.evaluateJavascript(js, null)
-                },
-                onError = { msg ->
-                    notifyMicError(msg)
-                },
-                onEnded = {
-                    notifyMicEnded()
-                },
-                onResult = { finalText ->
-                    val js = "window.__onAndroidMicResult && window.__onAndroidMicResult(${JSONObject.quote(targetId)}, ${JSONObject.quote(finalText)}, true);"
-                    webView?.evaluateJavascript(js, null)
-                },
-            )
-        }
-    }
-
-    private fun notifyMicError(msg: String) {
-        runOnUiThread {
-            val js = "window.__onAndroidMicError && window.__onAndroidMicError(${JSONObject.quote(msg)});"
-            webView?.evaluateJavascript(js, null)
-        }
-    }
-
-    private fun notifyMicEnded() {
-        runOnUiThread {
-            webView?.evaluateJavascript("window.__onAndroidMicEnded && window.__onAndroidMicEnded();", null)
-        }
-    }
-
-    private inner class PrepBoardAndroidBridge {
-
-        @JavascriptInterface
-        fun isAndroidApp(): Boolean = true
-
-        @JavascriptInterface
-        fun speak(text: String, hinglish: Boolean, rate: Float, seqId: Int) {
-            runOnUiThread {
-                voiceCoach.speak(
-                    text = text,
-                    hinglishMode = hinglish,
-                    rate = rate,
-                    onDone = {
-                        runOnUiThread {
-                            webView?.evaluateJavascript(
-                                "window.__onAndroidTtsDone && window.__onAndroidTtsDone($seqId);",
-                                null,
-                            )
-                        }
-                    },
+            AnkitaTutorTheme(appTheme = ui.appTheme) {
+                PrepBoardRoot(
+                    ui = ui,
+                    vm = vm,
+                    onLaunchCamera = { launchCameraForPaperScan() },
+                    onLaunchGallery = { pickGalleryLauncher.launch("image/*") },
+                    onRequestMic = { target, cb -> requestMicAndListen(target, cb) },
+                    onExportJson = { exportJsonLauncher.launch("prepboard-progress.json") },
+                    onImportJson = { importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                    onMoveToBackground = { moveTaskToBack(true) },
                 )
             }
         }
+    }
 
-        @JavascriptInterface
-        fun stopSpeaking() {
-            runOnUiThread {
-                voiceCoach.stopSpeaking()
-            }
-        }
-
-        @JavascriptInterface
-        fun startMic(targetId: String) {
-            runOnUiThread {
-                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO)
-                    == PackageManager.PERMISSION_GRANTED
-                ) {
-                    beginNativeMic(targetId)
-                } else {
-                    pendingMicTargetId = targetId
-                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun stopMic() {
-            runOnUiThread {
-                voiceCoach.stopListening()
-                notifyMicEnded()
-            }
-        }
-
-        @JavascriptInterface
-        fun exportProgress(jsonPayload: String) {
-            runOnUiThread {
-                runCatching {
-                    val outFile = File(cacheDir, "prepboard-progress.json")
-                    outFile.writeText(jsonPayload)
-                    val uri = FileProvider.getUriForFile(
-                        this@MainActivity,
-                        "${packageName}.fileprovider",
-                        outFile,
-                    )
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/json"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_SUBJECT, "PrepBoard Progress Backup")
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    startActivity(Intent.createChooser(shareIntent, "Save or share PrepBoard backup"))
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun updateReminder(enabled: Boolean, hour: Int) {
-            runCatching {
-                StudyReminderScheduler.scheduleOrCancel(
-                    context = applicationContext,
-                    enabled = enabled,
-                    hourOfDay = hour,
-                )
-            }
-        }
-
-        @JavascriptInterface
-        fun setThemeAppearance(isDark: Boolean, bgHex: String) {
-            runOnUiThread {
-                runCatching {
-                    val parsed = android.graphics.Color.parseColor(bgHex)
-                    surfaceBgColor.value = Color(parsed)
-                    val ctrl = WindowInsetsControllerCompat(window, window.decorView)
-                    ctrl.isAppearanceLightStatusBars = !isDark
-                    ctrl.isAppearanceLightNavigationBars = !isDark
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun getAiKeysJson(): String {
-            return runCatching {
-                val cfg = secureKeyStore.load()
-                JSONObject().apply {
-                    put("geminiKey", cfg.geminiKey)
-                    put("groqKey", cfg.groqKey)
-                    put("geminiModel", cfg.geminiModel)
-                    put("groqModel", cfg.groqModel)
-                    put("geminiTtsModel", cfg.geminiTtsModel)
-                }.toString()
-            }.getOrDefault("{}")
-        }
-
-        @JavascriptInterface
-        fun saveAiKeysJson(jsonStr: String) {
-            runCatching {
-                val obj = JSONObject(jsonStr)
-                val existing = secureKeyStore.load()
-                secureKeyStore.save(
-                    AiKeyConfig(
-                        geminiKey = obj.optString("geminiKey", existing.geminiKey),
-                        groqKey = obj.optString("groqKey", existing.groqKey),
-                        geminiModel = obj.optString("geminiModel", existing.geminiModel),
-                        groqModel = obj.optString("groqModel", existing.groqModel),
-                        geminiTtsModel = obj.optString("geminiTtsModel", existing.geminiTtsModel),
-                        tutorVoice = existing.tutorVoice,
-                        tutorStyle = existing.tutorStyle,
-                    ),
-                )
-            }
-        }
-
-        @JavascriptInterface
-        fun syncProgressSnapshot(jsonStr: String) {
-            ioExecutor.execute {
-                runCatching {
-                    val out = File(filesDir, "ankita_tutor_progress.json")
-                    val tmp = File(filesDir, "ankita_tutor_progress.json.tmp")
-                    tmp.writeText(jsonStr)
-                    if (!tmp.renameTo(out)) {
-                        out.writeText(jsonStr)
-                        tmp.delete()
-                    }
-                }
-            }
-        }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingCameraUri?.let { outState.putString(KEY_PENDING_CAMERA_URI, it.toString()) }
     }
 
     override fun onPause() {
         super.onPause()
-        voiceCoach.stopSpeaking()
-        voiceCoach.stopListening()
-        notifyMicEnded()
-        runOnUiThread {
-            webView?.evaluateJavascript("window.__onAndroidAppPaused && window.__onAndroidAppPaused();", null)
+        vm.stopListening()
+    }
+
+    private fun launchCameraForPaperScan() {
+        runCatching {
+            val dir = File(cacheDir, "camera_scans").apply { mkdirs() }
+            dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(4)?.forEach { runCatching { it.delete() } }
+            val photoFile = File(dir, "paper_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", photoFile)
+            pendingCameraUri = uri
+            takePictureLauncher.launch(uri)
+        }.onFailure { err ->
+            vm.showToast("Camera unavailable: ${err.message}")
         }
     }
 
-    override fun onDestroy() {
-        voiceCoach.release()
-        ioExecutor.shutdownNow()
-        webView?.destroy()
-        webView = null
-        super.onDestroy()
+    companion object {
+        private const val KEY_PENDING_CAMERA_URI = "prepboard_pending_camera_uri"
+    }
+
+    private fun requestMicAndListen(target: String, onText: (String) -> Unit) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            vm.startListening(target, onText)
+        } else {
+            pendingMicTarget = target
+            pendingMicCallback = onText
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun PrepBoardRoot(
+    ui: PrepBoardUiState,
+    vm: PrepBoardViewModel,
+    onLaunchCamera: () -> Unit,
+    onLaunchGallery: () -> Unit,
+    onRequestMic: (target: String, onText: (String) -> Unit) -> Unit,
+    onExportJson: () -> Unit,
+    onImportJson: () -> Unit,
+    onMoveToBackground: () -> Unit,
+) {
+    BackHandler {
+        when {
+            ui.articleReader.open -> vm.closeArticleReader()
+            ui.showThemeSheet -> vm.toggleThemeSheet(false)
+            ui.showVoiceSheet -> vm.toggleVoiceSheet(false)
+            ui.showKeySettings -> vm.toggleKeySettings(false)
+            ui.tab == MainTab.LEARN && ui.teacher != null -> vm.exitTeacher()
+            ui.tab == MainTab.LEARN && ui.openDayId != null -> vm.closeCourseDay()
+            ui.tab == MainTab.LEARN && ui.galleryTopicId != null -> vm.openGalleryTopic(null)
+            ui.tab == MainTab.LEARN && ui.learnView != LearnView.HUB -> vm.openLearnView(LearnView.HUB)
+            ui.tab != MainTab.LEARN -> vm.selectTab(MainTab.LEARN)
+            else -> onMoveToBackground()
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                        ) {
+                            Text(
+                                text = "PB",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                        Text("PrepBoard", style = MaterialTheme.typography.titleLarge)
+                    }
+                },
+                actions = {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (ui.progress.hinglish) MaterialTheme.colorScheme.primaryContainer else TutorTheme.colors.surface2,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .clickable { vm.toggleHinglish() },
+                    ) {
+                        Text(
+                            text = if (ui.progress.hinglish) "💬 Hinglish" else "💬 English",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (ui.progress.hinglish) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = TutorTheme.colors.surface2,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .clickable { vm.toggleThemeSheet(true) },
+                    ) {
+                        Text(
+                            text = ui.appTheme.emoji,
+                            fontSize = 18.sp,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = TutorTheme.colors.surface2,
+                        modifier = Modifier
+                            .padding(end = 10.dp)
+                            .clickable { vm.toggleVoiceSheet(true) },
+                    ) {
+                        Text(
+                            text = "🔊",
+                            fontSize = 18.sp,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        )
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                val tabs = listOf(
+                    Triple(MainTab.LEARN, "🎓", "Learn"),
+                    Triple(MainTab.PRACTICE, "📷", "Practice"),
+                    Triple(MainTab.AI, "✨", "AI Tutor"),
+                    Triple(MainTab.PROGRESS, "📊", "Progress"),
+                )
+                tabs.forEach { (tab, emoji, label) ->
+                    NavigationBarItem(
+                        selected = ui.tab == tab,
+                        onClick = { vm.selectTab(tab) },
+                        icon = { Text(emoji, fontSize = 20.sp) },
+                        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                    )
+                }
+            }
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding(),
+        ) {
+            if (!ui.loaded) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                when (ui.tab) {
+                    MainTab.LEARN -> LearnScreen(ui = ui, vm = vm, onRequestMic = onRequestMic)
+                    MainTab.PRACTICE -> PracticeScreen(
+                        ui = ui,
+                        vm = vm,
+                        onLaunchCamera = onLaunchCamera,
+                        onLaunchGallery = onLaunchGallery,
+                        onRequestMic = onRequestMic,
+                    )
+                    MainTab.AI -> AiTutorScreen(ui = ui, vm = vm, onRequestMic = onRequestMic)
+                    MainTab.PROGRESS -> ProgressScreen(
+                        ui = ui,
+                        vm = vm,
+                        onExportJson = onExportJson,
+                        onImportJson = onImportJson,
+                    )
+                }
+            }
+
+            // Floating Toast Pill
+            ui.toastMessage?.let { msg ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.inverseSurface,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    // Theme Picker Modal Bottom Sheet
+    if (ui.showThemeSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { vm.toggleThemeSheet(false) },
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Choose PrepBoard Theme", style = MaterialTheme.typography.titleLarge)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AppThemeId.entries.forEach { theme ->
+                        val sel = ui.appTheme == theme
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (sel) MaterialTheme.colorScheme.primaryContainer else TutorTheme.colors.surface2,
+                            border = BorderStroke(
+                                if (sel) 2.dp else 1.dp,
+                                if (sel) MaterialTheme.colorScheme.primary else TutorTheme.colors.hairline,
+                            ),
+                            modifier = Modifier.clickable {
+                                vm.setTheme(theme)
+                                vm.toggleThemeSheet(false)
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(theme.swatchPrimary),
+                                )
+                                Column {
+                                    Text("${theme.emoji} ${theme.label}", style = MaterialTheme.typography.labelLarge)
+                                    Text(theme.modeLabel, style = MaterialTheme.typography.labelSmall, color = TutorTheme.colors.muted)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Voice Studio Modal Bottom Sheet
+    if (ui.showVoiceSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { vm.toggleVoiceSheet(false) },
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Voice Studio · Gemini 3.8 + Neural TTS", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "Select your teacher voice. Uses Gemini 3.8 TTS disk cache when a Gemini key is added, with instant fallback to Google's on-device neural voice.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TutorTheme.colors.muted,
+                )
+                val voices = listOf("Kore", "Aoede", "Puck", "Charon", "Fenrir", "Leda")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    voices.forEach { v ->
+                        val sel = ui.keyConfig.tutorVoice.equals(v, ignoreCase = true)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (sel) MaterialTheme.colorScheme.primary else TutorTheme.colors.surface2,
+                            modifier = Modifier.clickable {
+                                vm.updateVoiceSettings(v, ui.keyConfig.tutorStyle)
+                            },
+                        ) {
+                            Text(
+                                text = v,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Auto-read AI replies aloud", style = MaterialTheme.typography.titleSmall)
+                    Switch(
+                        checked = ui.progress.ttsEnabled,
+                        onCheckedChange = { vm.toggleAutoTts(it) },
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { vm.auditionVoice() }) { Text("▶ Audition Voice") }
+                    OutlinedButton(onClick = { vm.stopSpeaking() }) { Text("⏹ Stop") }
+                }
+            }
+        }
     }
 }

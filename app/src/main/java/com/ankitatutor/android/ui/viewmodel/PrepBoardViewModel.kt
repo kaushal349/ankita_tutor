@@ -1,0 +1,1648 @@
+package com.ankitatutor.android.ui.viewmodel
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.media.MediaPlayer
+import android.net.Uri
+import android.util.Base64
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.ankitatutor.android.data.ai.AiTutorClient
+import com.ankitatutor.android.data.model.AiKeyConfig
+import com.ankitatutor.android.data.model.AnnotatedPaperReview
+import com.ankitatutor.android.data.model.ChatMessage
+import com.ankitatutor.android.data.model.CurriculumData
+import com.ankitatutor.android.data.model.DiagnosticResult
+import com.ankitatutor.android.data.model.GradedScanSummary
+import com.ankitatutor.android.data.model.TeacherTopic
+import com.ankitatutor.android.data.model.UserProgress
+import com.ankitatutor.android.data.repository.TutorRepository
+import com.ankitatutor.android.data.storage.SecureKeyStore
+import com.ankitatutor.android.domain.AdaptiveEngine
+import com.ankitatutor.android.domain.InterviewTimerPresets
+import com.ankitatutor.android.domain.JavaWalkthroughCatalog
+import com.ankitatutor.android.domain.TypedEvaluation
+import com.ankitatutor.android.notifications.StudyReminderScheduler
+import com.ankitatutor.android.ui.theme.AppThemeId
+import com.ankitatutor.android.voice.VoiceCoachManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.Instant
+
+enum class MainTab { LEARN, PRACTICE, AI, PROGRESS }
+enum class LearnView { HUB, PLAN, GALLERY }
+enum class PracticeSubTab { SCAN, VOICE, FLASH, QUIZ, BANK, PLAYBOOKS }
+
+data class TeacherSessionState(
+    val topic: TeacherTopic,
+    val stage: String = "teach1", // diag, diagDone, teach1, check1, harder1, reteach1, recheck1, simple1, teach2, typed, reteach2, retyped, practice, summary
+    val diagAt: Int = 0,
+    val diagScore: Int = 0,
+    val pickedOption: Int? = null,
+    val check1Outcome: String = "",
+    val typedOutcome: String = "",
+    val harderCorrect: Int = 0,
+    val typedText: String = "",
+    val typedEval: TypedEvaluation? = null,
+    val aiCritique: String = "",
+    val aiCritiqueBusy: Boolean = false,
+    val saved: Boolean = false,
+)
+
+data class LiveCodeUiState(
+    val walkthroughId: String = "two_sum",
+    val stepIndex: Int = 0,
+    val playing: Boolean = false,
+    val answers: Map<String, Int> = emptyMap(),
+)
+
+data class PaperScanUiState(
+    val question: String = "Two Sum",
+    val bitmap: Bitmap? = null,
+    val base64Jpeg: String = "",
+    val showPenMarks: Boolean = true,
+    val busy: Boolean = false,
+    val result: AnnotatedPaperReview? = null,
+    val complexityAnswer: String = "",
+    val complexityBusy: Boolean = false,
+    val complexityFeedback: String = "",
+    val complexityVerified: Boolean = false,
+    val followupDraft: String = "",
+    val followupBusy: Boolean = false,
+    val followupReply: String = "",
+    val error: String = "",
+)
+
+data class ArticleReaderUiState(
+    val open: Boolean = false,
+    val title: String = "",
+    val url: String = "",
+    val busy: Boolean = false,
+    val text: String = "",
+    val provider: String = "",
+    val error: String = "",
+)
+
+data class QuizUiState(
+    val order: List<Int> = emptyList(),
+    val at: Int = 0,
+    val score: Int = 0,
+    val picked: Int = -1,
+)
+
+data class PrepBoardUiState(
+    val loaded: Boolean = false,
+    val curriculum: CurriculumData = CurriculumData(),
+    val progress: UserProgress = UserProgress(),
+    val keyConfig: AiKeyConfig = AiKeyConfig(),
+    val appTheme: AppThemeId = AppThemeId.EMERALD_LIGHT,
+    val tab: MainTab = MainTab.LEARN,
+    val learnView: LearnView = LearnView.HUB,
+    val openDayId: Int? = null,
+    val galleryTopicId: String? = null,
+    val galleryAlt: Boolean = false,
+    val teacher: TeacherSessionState? = null,
+    val liveCode: LiveCodeUiState = LiveCodeUiState(),
+    val chalkMode: Boolean = false,
+    val narrateEnabled: Boolean = true,
+    val prepActive: Boolean = false,
+    val prepDone: Int = 0,
+    val prepTotal: Int = 0,
+    val ttsCacheCount: Int = 0,
+    val practiceSub: PracticeSubTab = PracticeSubTab.SCAN,
+    val paperScan: PaperScanUiState = PaperScanUiState(),
+    val timerPresetId: String = "pitch_90",
+    val timerElapsed: Int = 0,
+    val timerRunning: Boolean = false,
+    val voiceTranscript: String = "",
+    val isListening: Boolean = false,
+    val listeningTarget: String? = null,
+    val flashCategory: String = "All",
+    val flashIndex: Int = 0,
+    val flashFlipped: Boolean = false,
+    val flashOrder: List<Int> = emptyList(),
+    val quiz: QuizUiState? = null,
+    val bankQuery: String = "",
+    val dsaHintLevels: Map<String, Int> = emptyMap(),
+    val dsaDoubtOpen: Set<String> = emptySet(),
+    val dsaDoubtDrafts: Map<String, String> = emptyMap(),
+    val dsaDoubtReplies: Map<String, String> = emptyMap(),
+    val dsaDoubtBusy: Set<String> = emptySet(),
+    val chatDraft: String = "",
+    val chatBusy: Boolean = false,
+    val chatError: String = "",
+    val showKeySettings: Boolean = false,
+    val showThemeSheet: Boolean = false,
+    val showVoiceSheet: Boolean = false,
+    val articleReader: ArticleReaderUiState = ArticleReaderUiState(),
+    val toastMessage: String? = null,
+    val allDsaQuestions: List<String> = emptyList(),
+)
+
+class PrepBoardViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository = TutorRepository(application)
+    private val keyStore = SecureKeyStore(application)
+    private val aiClient = AiTutorClient(cacheDir = application.cacheDir)
+    val voiceCoach = VoiceCoachManager(application)
+
+    private val _ui = MutableStateFlow(PrepBoardUiState())
+    val ui: StateFlow<PrepBoardUiState> = _ui.asStateFlow()
+
+    private var timerJob: Job? = null
+    private var liveCodeJob: Job? = null
+    private var prepJob: Job? = null
+    private var speechJob: Job? = null
+    private var mediaPlayer: MediaPlayer? = null
+    private var speechSeq = 0
+    private val progressWriteMutex = Mutex()
+    private val articleCache = mutableMapOf<String, Pair<String, String>>()
+
+    init {
+        viewModelScope.launch {
+            val curriculum = runCatching { repository.loadCurriculum() }.getOrDefault(CurriculumData())
+            val progress = runCatching { repository.loadProgress() }.getOrDefault(UserProgress())
+            val keys = withContext(Dispatchers.IO) { runCatching { keyStore.load() }.getOrDefault(AiKeyConfig()) }
+            val cacheCount = withContext(Dispatchers.IO) { aiClient.ttsCacheCount() }
+            val dsaQs = curriculum.allDays
+                .flatMap { it.dsa }
+                .distinct()
+                .filterNot {
+                    Regex("timed|mock|unseen|weakest|full loop|sql|back-to-back", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(it)
+                }
+            val defaultPaperQ = dsaQs.firstOrNull { it.equals("Two Sum", ignoreCase = true) }
+                ?: dsaQs.firstOrNull()
+                ?: "Two Sum"
+            val systemDark = (getApplication<Application>().resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            val resolvedTheme = if (progress.themeMode.equals("SYSTEM", ignoreCase = true)) {
+                if (systemDark) AppThemeId.EMERALD_DARK else AppThemeId.EMERALD_LIGHT
+            } else {
+                AppThemeId.fromKey(progress.themeMode)
+            }
+            _ui.update {
+                it.copy(
+                    loaded = true,
+                    curriculum = curriculum,
+                    progress = progress,
+                    keyConfig = keys,
+                    appTheme = resolvedTheme,
+                    flashOrder = curriculum.flashcards.map { f -> f.id },
+                    allDsaQuestions = dsaQs,
+                    ttsCacheCount = cacheCount,
+                    paperScan = it.paperScan.copy(question = defaultPaperQ),
+                )
+            }
+        }
+    }
+
+    fun showToast(msg: String) {
+        _ui.update { it.copy(toastMessage = msg) }
+        viewModelScope.launch {
+            delay(2800)
+            _ui.update { if (it.toastMessage == msg) it.copy(toastMessage = null) else it }
+        }
+    }
+
+    private fun updateProgress(transform: (UserProgress) -> UserProgress) {
+        _ui.update { it.copy(progress = transform(it.progress)) }
+        viewModelScope.launch {
+            progressWriteMutex.withLock {
+                repository.saveProgress(_ui.value.progress)
+            }
+        }
+    }
+
+    fun selectTab(tab: MainTab) {
+        stopSpeaking()
+        stopLiveCode()
+        stopListening()
+        _ui.update { it.copy(tab = tab, openDayId = if (tab == MainTab.LEARN) it.openDayId else null) }
+    }
+
+    fun setTheme(theme: AppThemeId) {
+        _ui.update { it.copy(appTheme = theme) }
+        updateProgress { it.copy(themeMode = theme.key) }
+        showToast("Theme: ${theme.label}")
+    }
+
+    fun toggleThemeSheet(show: Boolean) = _ui.update { it.copy(showThemeSheet = show) }
+    fun toggleVoiceSheet(show: Boolean) = _ui.update { it.copy(showVoiceSheet = show) }
+    fun toggleKeySettings(show: Boolean) = _ui.update { it.copy(showKeySettings = show) }
+
+    fun toggleHinglish() {
+        stopSpeaking()
+        stopLiveCode()
+        val next = !_ui.value.progress.hinglish
+        updateProgress { it.copy(hinglish = next) }
+        _ui.update { st ->
+            val r = st.paperScan.result
+            val updatedRes = if (r != null && (!r.timeComplexityWritten || !r.spaceComplexityWritten)) {
+                r.copy(complexityPrompt = buildMissingComplexityPrompt(!r.timeComplexityWritten, !r.spaceComplexityWritten, next))
+            } else {
+                r
+            }
+            st.copy(paperScan = st.paperScan.copy(result = updatedRes))
+        }
+        showToast(if (next) "Language: Balanced Hinglish" else "Language: Pure English")
+    }
+
+    fun toggleAutoTts(enabled: Boolean) {
+        updateProgress { it.copy(ttsEnabled = enabled) }
+    }
+
+    fun updateVoiceSettings(voice: String, style: String) {
+        val next = _ui.value.keyConfig.copy(tutorVoice = voice, tutorStyle = style)
+        _ui.update { it.copy(keyConfig = next) }
+        viewModelScope.launch(Dispatchers.IO) { keyStore.save(next) }
+    }
+
+    fun auditionVoice() {
+        val sample = if (_ui.value.progress.hinglish) {
+            "Chaliye aaj whiteboard par simple tareeke se Idempotency samajhte hain. Agar network drop ho jaaye aur client retry bheje, toh server stored key O(1) mein check karta hai — aur customer do baar charge nahi hota."
+        } else {
+            "Hello! Let's walk through idempotency on the whiteboard. When a client retries a payment after a network drop, the server checks the stored key in O(1) time and replays the exact response so a customer is never charged twice."
+        }
+        speak(sample)
+    }
+
+    // ===== Native Speech Playback (Gemini 3.8 Disk WAV + MediaPlayer -> Google Neural Android TTS) =====
+    fun stopSpeaking() {
+        speechSeq++
+        speechJob?.cancel()
+        speechJob = null
+        val oldPlayer = mediaPlayer
+        mediaPlayer = null
+        if (oldPlayer != null) {
+            runCatching { oldPlayer.stop() }
+            runCatching { oldPlayer.release() }
+        }
+        voiceCoach.stopSpeaking()
+    }
+
+    fun speak(rawText: String, rate: Float = 0.96f, onDone: (() -> Unit)? = null) {
+        val text = rawText.trim()
+        if (text.isBlank()) {
+            onDone?.invoke()
+            return
+        }
+        stopSpeaking()
+        val mySeq = speechSeq
+        val cfg = _ui.value.keyConfig
+        val hinglish = _ui.value.progress.hinglish
+
+        if (cfg.geminiKey.isNotBlank()) {
+            speechJob = viewModelScope.launch {
+                val wavResult = aiClient.synthesizeNaturalSpeech(cfg, text, hinglish)
+                if (mySeq != speechSeq) return@launch
+                val cnt = withContext(Dispatchers.IO) { aiClient.ttsCacheCount() }
+                _ui.update { it.copy(ttsCacheCount = cnt) }
+                wavResult.onSuccess { bytes ->
+                    playWavBytes(bytes, mySeq, text, hinglish, rate, onDone)
+                }.onFailure {
+                    if (mySeq != speechSeq) return@onFailure
+                    voiceCoach.speak(text, hinglishMode = hinglish, rate = rate) {
+                        if (mySeq == speechSeq) onDone?.invoke()
+                    }
+                }
+            }
+        } else {
+            voiceCoach.speak(text, hinglishMode = hinglish, rate = rate) {
+                if (mySeq == speechSeq) onDone?.invoke()
+            }
+        }
+    }
+
+    private suspend fun playWavBytes(
+        wavBytes: ByteArray,
+        seq: Int,
+        fallbackText: String,
+        hinglish: Boolean,
+        rate: Float,
+        onDone: (() -> Unit)?,
+    ) {
+        val tmpPath = withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = getApplication<Application>().cacheDir
+                dir.listFiles()?.filter { it.name.startsWith("prepboard_play_") && it.name.endsWith(".wav") }
+                    ?.forEach { runCatching { it.delete() } }
+                val tmp = File(dir, "prepboard_play_${seq}.wav")
+                tmp.writeBytes(wavBytes)
+                tmp.absolutePath
+            }.getOrNull()
+        }
+        if (seq != speechSeq) return
+        if (tmpPath == null) {
+            voiceCoach.speak(fallbackText, hinglishMode = hinglish, rate = rate) {
+                if (seq == speechSeq) onDone?.invoke()
+            }
+            return
+        }
+        runCatching {
+            val mp = MediaPlayer()
+            mp.setDataSource(tmpPath)
+            mp.setOnPreparedListener { player ->
+                if (seq != speechSeq) {
+                    runCatching { player.release() }
+                    return@setOnPreparedListener
+                }
+                mediaPlayer = player
+                player.start()
+            }
+            mp.setOnCompletionListener { player ->
+                runCatching { player.release() }
+                if (mediaPlayer === player) mediaPlayer = null
+                if (seq == speechSeq) onDone?.invoke()
+            }
+            mp.setOnErrorListener { player, _, _ ->
+                runCatching { player.release() }
+                if (mediaPlayer === player) mediaPlayer = null
+                if (seq == speechSeq) {
+                    voiceCoach.speak(fallbackText, hinglishMode = hinglish, rate = rate) {
+                        if (seq == speechSeq) onDone?.invoke()
+                    }
+                }
+                true
+            }
+            mediaPlayer = mp
+            mp.prepareAsync()
+        }.onFailure {
+            if (seq == speechSeq) {
+                voiceCoach.speak(fallbackText, hinglishMode = hinglish, rate = rate) {
+                    if (seq == speechSeq) onDone?.invoke()
+                }
+            }
+        }
+    }
+
+    fun prepareLessonAudio(slideTexts: List<String>) {
+        if (_ui.value.prepActive) {
+            prepJob?.cancel()
+            _ui.update { it.copy(prepActive = false) }
+            showToast("Stopped preparing lesson — cached slides kept.")
+            return
+        }
+        val cfg = _ui.value.keyConfig
+        if (cfg.geminiKey.isBlank()) {
+            showToast("Add a free Gemini key in AI Tutor -> Keys to pre-cache Gemini 3.8 voice.")
+            return
+        }
+        val hinglish = _ui.value.progress.hinglish
+        _ui.update { it.copy(prepActive = true, prepDone = 0, prepTotal = slideTexts.size) }
+        prepJob = viewModelScope.launch {
+            try {
+                val cached = withContext(Dispatchers.IO) {
+                    aiClient.preloadDeterministicSlides(
+                        config = cfg,
+                        slideTexts = slideTexts,
+                        hinglish = hinglish,
+                        paceDelayMs = 1500L,
+                    ) { done, total ->
+                        _ui.update { it.copy(prepDone = done, prepTotal = total) }
+                    }
+                }
+                showToast(
+                    if (cached >= slideTexts.size) "Lesson ready! All $cached slides cached on disk."
+                    else "Prepared $cached/${slideTexts.size} slides (rate-limit fallback active).",
+                )
+            } finally {
+                val cnt = withContext(Dispatchers.IO) { aiClient.ttsCacheCount() }
+                _ui.update { it.copy(prepActive = false, ttsCacheCount = cnt) }
+            }
+        }
+    }
+
+    fun clearTtsCache() {
+        viewModelScope.launch {
+            val count = withContext(Dispatchers.IO) { aiClient.clearTtsCache() }
+            _ui.update { it.copy(ttsCacheCount = 0) }
+            showToast("Cleared $count cached voice clips")
+        }
+    }
+
+    // ===== Native Speech-to-Text Mic =====
+    fun startListening(target: String, onText: (String) -> Unit) {
+        if (_ui.value.isListening && _ui.value.listeningTarget == target) {
+            voiceCoach.finishListening()
+            _ui.update { it.copy(isListening = false, listeningTarget = null) }
+            return
+        }
+        stopSpeaking()
+        _ui.update { it.copy(isListening = true, listeningTarget = target) }
+        voiceCoach.startListening(
+            onPartial = { partial -> onText(partial) },
+            onError = { msg -> showToast(msg) },
+            onEnded = { _ui.update { it.copy(isListening = false, listeningTarget = null) } },
+            onResult = { finalText ->
+                onText(finalText)
+                _ui.update { it.copy(isListening = false, listeningTarget = null) }
+            },
+        )
+    }
+
+    fun stopListening() {
+        voiceCoach.stopListening()
+        _ui.update { it.copy(isListening = false, listeningTarget = null) }
+    }
+
+    // ===== Learn Hub, Focus Tracks & Teacher Session =====
+    fun selectTrack(trackId: String) {
+        stopSpeaking()
+        stopLiveCode()
+        updateProgress { it.copy(activeTrack = trackId) }
+        _ui.update { it.copy(learnView = LearnView.HUB, openDayId = null, teacher = null, galleryTopicId = null) }
+    }
+
+    fun openLearnView(view: LearnView) {
+        stopSpeaking()
+        stopLiveCode()
+        _ui.update { it.copy(learnView = view, openDayId = null, teacher = null, galleryTopicId = null) }
+    }
+
+    fun openCourseDay(dayId: Int) {
+        stopSpeaking()
+        stopLiveCode()
+        updateProgress { it.copy(lastDay = dayId) }
+        _ui.update { it.copy(tab = MainTab.LEARN, openDayId = dayId, teacher = null) }
+    }
+
+    fun closeCourseDay() = _ui.update { it.copy(openDayId = null) }
+
+    fun openGalleryTopic(topicId: String?) {
+        stopSpeaking()
+        _ui.update { it.copy(galleryTopicId = topicId, galleryAlt = false) }
+    }
+
+    fun toggleGalleryAlt() {
+        stopSpeaking()
+        _ui.update { it.copy(galleryAlt = !it.galleryAlt) }
+    }
+
+    fun toggleChalkMode() = _ui.update { it.copy(chalkMode = !it.chalkMode) }
+    fun toggleNarrate() {
+        val next = !_ui.value.narrateEnabled
+        if (!next) stopSpeaking()
+        _ui.update { it.copy(narrateEnabled = next) }
+    }
+
+    fun startTeacher(topicId: String) {
+        stopSpeaking()
+        stopLiveCode()
+        val topics = _ui.value.curriculum.topics
+        if (topics.isEmpty()) return
+        val topic = _ui.value.curriculum.topicById(topicId)
+        _ui.update { it.copy(tab = MainTab.LEARN, openDayId = null, teacher = TeacherSessionState(topic = topic)) }
+    }
+
+    fun startTeacherForDay(dayId: Int) {
+        val topics = _ui.value.curriculum.topics
+        if (topics.isEmpty()) return
+        val best = topics.minByOrNull { kotlin.math.abs(it.day - dayId) } ?: topics.first()
+        startTeacher(best.id)
+    }
+
+    fun startDiagnostic() {
+        val firstTopic = _ui.value.curriculum.topics.firstOrNull() ?: return
+        stopSpeaking()
+        _ui.update {
+            it.copy(
+                tab = MainTab.LEARN,
+                openDayId = null,
+                teacher = TeacherSessionState(topic = firstTopic, stage = "diag"),
+            )
+        }
+    }
+
+    fun exitTeacher() {
+        stopSpeaking()
+        stopListening()
+        _ui.update { it.copy(teacher = null) }
+    }
+
+    fun pickTeacherOption(opt: Int) {
+        _ui.update { st ->
+            val t = st.teacher ?: return@update st
+            st.copy(teacher = t.copy(pickedOption = opt))
+        }
+    }
+
+    fun advanceDiagnostic() {
+        val st = _ui.value
+        val t = st.teacher ?: return
+        val diag = st.curriculum.diagnostic
+        val item = diag.getOrNull(t.diagAt) ?: return
+        val q = st.curriculum.quiz.getOrNull(item.quizIndex) ?: return
+        val right = t.pickedOption == q.correctIndex
+        val newScore = t.diagScore + if (right) 1 else 0
+        val existingM = AdaptiveEngine.masteryOf(st.progress, item.topicId)
+        if (existingM.status == "new") {
+            updateProgress { p ->
+                p.copy(
+                    mastery = p.mastery + (
+                        item.topicId to existingM.copy(
+                            score = if (right) 45 else 15,
+                            status = "learning",
+                            attempts = 1,
+                            correct = if (right) 1 else 0,
+                            due = AdaptiveEngine.addDaysIso(if (right) 3 else 1),
+                            last = AdaptiveEngine.todayIso(),
+                        )
+                    ),
+                )
+            }
+        }
+        val nextAt = t.diagAt + 1
+        if (nextAt >= diag.size) {
+            val lvl = when {
+                newScore >= 6 -> "strong"
+                newScore >= 4 -> "developing"
+                else -> "foundation"
+            }
+            updateProgress { p ->
+                p.copy(diag = DiagnosticResult(newScore, diag.size, lvl, AdaptiveEngine.todayIso()))
+            }
+            _ui.update {
+                it.copy(teacher = t.copy(stage = "diagDone", diagAt = nextAt, diagScore = newScore, pickedOption = null))
+            }
+        } else {
+            _ui.update { it.copy(teacher = t.copy(diagAt = nextAt, diagScore = newScore, pickedOption = null)) }
+        }
+    }
+
+    fun goTeacherStage(stage: String) {
+        stopSpeaking()
+        _ui.update { st ->
+            val t = st.teacher ?: return@update st
+            st.copy(teacher = t.copy(stage = stage, pickedOption = null))
+        }
+        if (stage == "summary") saveTeacherSessionMastery()
+    }
+
+    fun afterCheck1() {
+        val t = _ui.value.teacher ?: return
+        val right = t.pickedOption == t.topic.check.correctIndex
+        _ui.update {
+            it.copy(
+                teacher = t.copy(
+                    check1Outcome = if (right) "first" else t.check1Outcome,
+                    stage = if (right) "harder1" else "reteach1",
+                    pickedOption = null,
+                ),
+            )
+        }
+    }
+
+    fun afterHarder1() {
+        val t = _ui.value.teacher ?: return
+        val bonus = if (t.pickedOption == t.topic.check.harder.correctIndex) 1 else 0
+        _ui.update {
+            it.copy(teacher = t.copy(harderCorrect = t.harderCorrect + bonus, stage = "teach2", pickedOption = null))
+        }
+    }
+
+    fun afterRecheck1() {
+        val t = _ui.value.teacher ?: return
+        val right = t.pickedOption == t.topic.check.retry.correctIndex
+        _ui.update {
+            it.copy(
+                teacher = t.copy(
+                    check1Outcome = if (right) "reteach" else "weak",
+                    stage = if (right) "teach2" else "simple1",
+                    pickedOption = null,
+                ),
+            )
+        }
+    }
+
+    fun updateTeacherTypedText(text: String) {
+        _ui.update { st ->
+            val t = st.teacher ?: return@update st
+            st.copy(teacher = t.copy(typedText = text))
+        }
+    }
+
+    fun evaluateTypedRubric(unsure: Boolean = false) {
+        val t = _ui.value.teacher ?: return
+        val text = if (unsure) "" else t.typedText
+        val eval = AdaptiveEngine.evaluateTypedExplanation(text, t.topic.typed.rubric)
+        _ui.update { it.copy(teacher = t.copy(typedText = text, typedEval = eval)) }
+    }
+
+    fun afterTypedStage() {
+        val t = _ui.value.teacher ?: return
+        val pass = t.typedEval?.passed == true
+        if (t.stage == "typed") {
+            _ui.update {
+                it.copy(
+                    teacher = t.copy(
+                        typedOutcome = if (pass) "first" else t.typedOutcome,
+                        stage = if (pass) "practice" else "reteach2",
+                        typedText = if (pass) t.typedText else "",
+                        aiCritique = if (pass) t.aiCritique else "",
+                        typedEval = null,
+                    ),
+                )
+            }
+        } else {
+            _ui.update {
+                it.copy(
+                    teacher = t.copy(
+                        typedOutcome = if (pass) "reteach" else "weak",
+                        stage = "practice",
+                        typedEval = null,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun requestAiRubricCritique() {
+        val t = _ui.value.teacher ?: return
+        if (t.aiCritiqueBusy) return
+        _ui.update { it.copy(teacher = t.copy(aiCritiqueBusy = true)) }
+        viewModelScope.launch {
+            val res = aiClient.gradeExplanationWithAi(
+                config = _ui.value.keyConfig,
+                topic = t.topic,
+                userAnswer = t.typedText.ifBlank { "(unsure)" },
+                hinglish = _ui.value.progress.hinglish,
+            )
+            val txt = res.fold(
+                onSuccess = { it.text },
+                onFailure = {
+                    "Offline critique: Anchor on the missing rubric points above and tie your explanation to a concrete Java/Spring production scenario."
+                },
+            )
+            _ui.update { st ->
+                val cur = st.teacher ?: return@update st
+                st.copy(teacher = cur.copy(aiCritique = txt, aiCritiqueBusy = false))
+            }
+        }
+    }
+
+    private fun saveTeacherSessionMastery() {
+        val t = _ui.value.teacher ?: return
+        if (t.saved) return
+        val cur = AdaptiveEngine.masteryOf(_ui.value.progress, t.topic.id)
+        val updated = AdaptiveEngine.computeUpdatedMastery(
+            current = cur,
+            check1Outcome = t.check1Outcome,
+            typedOutcome = t.typedOutcome,
+            harderCorrect = t.harderCorrect,
+        )
+        _ui.update { it.copy(teacher = t.copy(saved = true)) }
+        val axis = axisForTopic(t.topic)
+        val tag = t.topic.title.substringBefore(":").trim()
+        recordCompetency(
+            axis = axis,
+            delta = when (updated.status) {
+                "weak" -> -6
+                "understood" -> 12
+                else -> 6
+            },
+            strengths = if (updated.status == "understood") listOf(tag) else emptyList(),
+            struggles = if (updated.status == "weak") listOf(tag) else emptyList(),
+        )
+        updateProgress { p ->
+            p.copy(
+                mastery = p.mastery + (t.topic.id to updated),
+                teacherSessions = p.teacherSessions + 1,
+            )
+        }
+    }
+
+    // ===== Java Live-Coding Whiteboard =====
+    fun openJavaWalkthrough(questionName: String) {
+        stopSpeaking()
+        stopLiveCode()
+        val wt = JavaWalkthroughCatalog.forQuestion(questionName) ?: JavaWalkthroughCatalog.all.first()
+        updateProgress { it.copy(activeTrack = "javacode") }
+        _ui.update {
+            it.copy(
+                tab = MainTab.LEARN,
+                learnView = LearnView.HUB,
+                openDayId = null,
+                teacher = null,
+                liveCode = LiveCodeUiState(walkthroughId = wt.id, stepIndex = 0),
+            )
+        }
+    }
+
+    fun selectLiveWalkthrough(id: String) {
+        stopLiveCode()
+        _ui.update { it.copy(liveCode = LiveCodeUiState(walkthroughId = id, stepIndex = 0)) }
+    }
+
+    fun stepLiveCode(delta: Int) {
+        stopLiveCode()
+        val wt = JavaWalkthroughCatalog.byId(_ui.value.liveCode.walkthroughId)
+        val next = (_ui.value.liveCode.stepIndex + delta).coerceIn(0, wt.steps.lastIndex)
+        _ui.update { it.copy(liveCode = it.liveCode.copy(stepIndex = next)) }
+        if (_ui.value.narrateEnabled) {
+            val st = wt.steps[next]
+            speak(if (_ui.value.progress.hinglish) st.captionHi else st.captionEn)
+        }
+    }
+
+    fun jumpLiveCode(idx: Int) {
+        stopLiveCode()
+        val wt = JavaWalkthroughCatalog.byId(_ui.value.liveCode.walkthroughId)
+        _ui.update { it.copy(liveCode = it.liveCode.copy(stepIndex = idx.coerceIn(0, wt.steps.lastIndex))) }
+    }
+
+    fun answerLiveCheckpoint(optIndex: Int) {
+        val lc = _ui.value.liveCode
+        val wt = JavaWalkthroughCatalog.byId(lc.walkthroughId)
+        val step = wt.steps.getOrNull(lc.stepIndex) ?: return
+        val cp = step.checkpoint ?: return
+        val key = "${wt.id}_${lc.stepIndex}"
+        val right = optIndex == cp.correctIndex
+        _ui.update { it.copy(liveCode = lc.copy(answers = lc.answers + (key to optIndex))) }
+        recordCompetency(
+            axis = "coding",
+            delta = if (right) 7 else -4,
+            strengths = if (right) listOf(wt.pattern.substringBefore("·").trim()) else emptyList(),
+            struggles = if (right) emptyList() else listOf("${wt.question} edge case"),
+        )
+        val fb = if (_ui.value.progress.hinglish) {
+            if (right) cp.rightHi else cp.wrongHi
+        } else {
+            if (right) cp.rightEn else cp.wrongEn
+        }
+        if (_ui.value.narrateEnabled) speak(fb)
+    }
+
+    fun toggleLiveCodePlay() {
+        if (_ui.value.liveCode.playing) {
+            stopLiveCode()
+            return
+        }
+        val wt = JavaWalkthroughCatalog.byId(_ui.value.liveCode.walkthroughId)
+        val startIdx = if (_ui.value.liveCode.stepIndex >= wt.steps.lastIndex) 0 else _ui.value.liveCode.stepIndex
+        _ui.update { it.copy(liveCode = it.liveCode.copy(stepIndex = startIdx, playing = true)) }
+        playCurrentLiveCodeStep()
+    }
+
+    private fun playCurrentLiveCodeStep() {
+        val lc = _ui.value.liveCode
+        if (!lc.playing) return
+        val wt = JavaWalkthroughCatalog.byId(lc.walkthroughId)
+        val idx = lc.stepIndex
+        val step = wt.steps.getOrNull(idx) ?: return
+        val ansKey = "${wt.id}_$idx"
+        val hasUnanswered = step.checkpoint != null && !lc.answers.containsKey(ansKey)
+        val onStepDone: () -> Unit = {
+            if (_ui.value.liveCode.playing && _ui.value.liveCode.stepIndex == idx) {
+                if (hasUnanswered) {
+                    _ui.update { it.copy(liveCode = it.liveCode.copy(playing = false)) }
+                    showToast("Your turn — answer the teacher's checkpoint!")
+                } else if (idx >= wt.steps.lastIndex) {
+                    _ui.update { it.copy(liveCode = it.liveCode.copy(playing = false)) }
+                } else {
+                    liveCodeJob = viewModelScope.launch {
+                        delay(800)
+                        if (_ui.value.liveCode.playing && _ui.value.liveCode.stepIndex == idx) {
+                            _ui.update { it.copy(liveCode = it.liveCode.copy(stepIndex = idx + 1)) }
+                            playCurrentLiveCodeStep()
+                        }
+                    }
+                }
+            }
+        }
+        if (_ui.value.narrateEnabled) {
+            speak(if (_ui.value.progress.hinglish) step.captionHi else step.captionEn, onDone = onStepDone)
+        } else {
+            liveCodeJob = viewModelScope.launch {
+                delay(3000)
+                onStepDone()
+            }
+        }
+    }
+
+    fun stopLiveCode() {
+        liveCodeJob?.cancel()
+        liveCodeJob = null
+        _ui.update { it.copy(liveCode = it.liveCode.copy(playing = false)) }
+        stopSpeaking()
+    }
+
+    // ===== Course Day, DSA Hints, Doubt Solver & In-App Article Reader =====
+    fun markDsaQuestion(question: String, outcome: String) {
+        updateProgress { p ->
+            val updatedSched = AdaptiveEngine.updateRedoSchedule(p.redoSchedule[question], question, outcome)
+            p.copy(
+                qstat = p.qstat + (question to outcome),
+                redoSchedule = p.redoSchedule + (question to updatedSched),
+            )
+        }
+        showToast(
+            when (outcome) {
+                "alone" -> "Marked Solved Alone"
+                "hint" -> "Queued for SRS Redo (+3d)"
+                else -> "Queued for SRS Redo (+3d)"
+            },
+        )
+    }
+
+    fun toggleDayCheck(dayId: Int, idx: Int, checked: Boolean) {
+        val dk = dayId.toString()
+        updateProgress { p ->
+            val cur = (p.checks[dk] ?: emptyMap()).toMutableMap()
+            cur[idx.toString()] = checked
+            p.copy(checks = p.checks + (dk to cur))
+        }
+    }
+
+    fun saveDayNote(dayId: Int, note: String) {
+        updateProgress { p -> p.copy(notes = p.notes + (dayId.toString() to note)) }
+        showToast("Day notes saved")
+    }
+
+    fun toggleDayDone(dayId: Int) {
+        val dk = dayId.toString()
+        val nowDone = !(_ui.value.progress.done[dk] ?: false)
+        updateProgress { p -> p.copy(done = p.done + (dk to nowDone)) }
+        showToast(if (nowDone) "Day complete! Great consistency." else "Marked incomplete")
+    }
+
+    fun hintsForQuestion(question: String): List<String> {
+        val g = AdaptiveEngine.guideFor(_ui.value.curriculum, question)
+        return if (_ui.value.progress.hinglish) {
+            listOf(
+                "Dekhiye, \"$question\" mein pehle constraints aur brute force complexity clear bataiye. Phir dekhiye repeated work kahan ho raha hai — wahin se ${g.pattern} pattern niklega.",
+                "Pattern hint: ${g.pattern}. Core idea samajhiye — ${g.approach}",
+                "Clean Java likhiye aur target complexity ${g.complexity} verify kijiye. Empty, single, aur duplicate edge cases par dry-run zaroor kijiye.",
+            )
+        } else {
+            listOf(
+                "For \"$question\", clarify constraints and state the brute-force complexity first. Then identify repeated work — that points directly to ${g.pattern}.",
+                "Pattern hint: ${g.pattern}. Core idea — ${g.approach}",
+                "Write idiomatic Java, verify the target complexity (${g.complexity}), and dry-run empty, single-element, and duplicate edge cases.",
+            )
+        }
+    }
+
+    fun nextHintForDsa(question: String) {
+        val cur = _ui.value.dsaHintLevels[question] ?: 0
+        val next = (cur + 1).coerceAtMost(3)
+        _ui.update { it.copy(dsaHintLevels = it.dsaHintLevels + (question to next)) }
+        val hints = hintsForQuestion(question)
+        hints.getOrNull(next - 1)?.let { speak(it) }
+    }
+
+    fun toggleDsaDoubt(question: String) {
+        _ui.update { st ->
+            val next = if (question in st.dsaDoubtOpen) st.dsaDoubtOpen - question else st.dsaDoubtOpen + question
+            st.copy(dsaDoubtOpen = next)
+        }
+    }
+
+    fun updateDsaDoubtDraft(question: String, text: String) {
+        _ui.update { it.copy(dsaDoubtDrafts = it.dsaDoubtDrafts + (question to text)) }
+    }
+
+    fun askDsaDoubt(question: String) {
+        val draft = _ui.value.dsaDoubtDrafts[question]?.trim().orEmpty()
+        if (draft.isBlank() || question in _ui.value.dsaDoubtBusy) return
+        _ui.update { it.copy(dsaDoubtBusy = it.dsaDoubtBusy + question) }
+        val g = AdaptiveEngine.guideFor(_ui.value.curriculum, question)
+        val stmt = _ui.value.curriculum.dsaStatements[question]?.statement.orEmpty()
+        val hinglish = _ui.value.progress.hinglish
+        val sys = aiClient.buildSystemPrompt(
+            "DSA Problem: $question. Statement: $stmt. Pattern: ${g.pattern}. Target: ${g.complexity}.",
+            hinglish,
+        )
+        viewModelScope.launch {
+            val res = aiClient.sendChat(
+                config = _ui.value.keyConfig,
+                messages = listOf(ChatMessage("user", "For DSA problem \"$question\", my doubt is: $draft")),
+                systemPrompt = sys,
+            )
+            val reply = res.fold(
+                onSuccess = { it.text },
+                onFailure = { "Offline mentor tip (${g.pattern}): ${g.approach} Target: ${g.complexity}." },
+            )
+            _ui.update {
+                it.copy(
+                    dsaDoubtBusy = it.dsaDoubtBusy - question,
+                    dsaDoubtReplies = it.dsaDoubtReplies + (question to reply),
+                )
+            }
+            if (_ui.value.progress.ttsEnabled) speak(reply)
+        }
+    }
+
+    fun openArticleReader(title: String, url: String, topicContext: String = "") {
+        val cacheKey = "$url|${_ui.value.progress.hinglish}"
+        val cached = articleCache[cacheKey]
+        if (cached != null) {
+            _ui.update {
+                it.copy(
+                    articleReader = ArticleReaderUiState(
+                        open = true,
+                        title = title,
+                        url = url,
+                        busy = false,
+                        text = cached.first,
+                        provider = cached.second,
+                    ),
+                )
+            }
+            return
+        }
+        _ui.update {
+            it.copy(
+                articleReader = ArticleReaderUiState(
+                    open = true,
+                    title = title,
+                    url = url,
+                    busy = true,
+                ),
+            )
+        }
+        viewModelScope.launch {
+            val res = aiClient.explainExternalUrl(
+                config = _ui.value.keyConfig,
+                title = title,
+                url = url,
+                topicContext = topicContext,
+                hinglish = _ui.value.progress.hinglish,
+            )
+            res.onSuccess { reply ->
+                articleCache[cacheKey] = reply.text to reply.provider
+                _ui.update {
+                    it.copy(
+                        articleReader = it.articleReader.copy(
+                            busy = false,
+                            text = reply.text,
+                            provider = reply.provider,
+                            error = "",
+                        ),
+                    )
+                }
+            }.onFailure { err ->
+                _ui.update {
+                    it.copy(
+                        articleReader = it.articleReader.copy(
+                            busy = false,
+                            error = err.message ?: "Add a free Gemini or Groq key in AI Tutor -> Keys to read articles inside PrepBoard.",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun closeArticleReader() {
+        stopSpeaking()
+        _ui.update { it.copy(articleReader = it.articleReader.copy(open = false)) }
+    }
+
+    // ===== Practice: Red-Pen Paper Code Scanner + Missing Complexity Voice Check =====
+    fun selectPracticeSub(sub: PracticeSubTab) {
+        stopSpeaking()
+        stopListening()
+        _ui.update { it.copy(practiceSub = sub) }
+    }
+
+    fun openPaperScannerFor(question: String) {
+        stopSpeaking()
+        _ui.update {
+            val sameQ = it.paperScan.question == question
+            it.copy(
+                tab = MainTab.PRACTICE,
+                teacher = null,
+                practiceSub = PracticeSubTab.SCAN,
+                paperScan = it.paperScan.copy(
+                    question = question,
+                    bitmap = if (sameQ) it.paperScan.bitmap else null,
+                    base64Jpeg = if (sameQ) it.paperScan.base64Jpeg else "",
+                    result = null,
+                    error = "",
+                    complexityAnswer = "",
+                    complexityFeedback = "",
+                    complexityVerified = false,
+                    followupReply = "",
+                ),
+            )
+        }
+    }
+
+    fun setPaperQuestion(q: String) {
+        _ui.update {
+            val sameQ = it.paperScan.question == q
+            it.copy(
+                paperScan = it.paperScan.copy(
+                    question = q,
+                    bitmap = if (sameQ) it.paperScan.bitmap else null,
+                    base64Jpeg = if (sameQ) it.paperScan.base64Jpeg else "",
+                    result = null,
+                    error = "",
+                    complexityAnswer = "",
+                    complexityFeedback = "",
+                    complexityVerified = false,
+                    followupReply = "",
+                ),
+            )
+        }
+    }
+
+    fun togglePaperMarks() {
+        _ui.update { it.copy(paperScan = it.paperScan.copy(showPenMarks = !it.paperScan.showPenMarks)) }
+    }
+
+    fun loadPaperPhotoUri(uri: Uri) {
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val resolver = getApplication<Application>().contentResolver
+                    val orientation = resolver.openInputStream(uri)?.use { stream ->
+                        runCatching {
+                            ExifInterface(stream).getAttributeInt(
+                                ExifInterface.TAG_ORIENTATION,
+                                ExifInterface.ORIENTATION_NORMAL,
+                            )
+                        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+                    } ?: ExifInterface.ORIENTATION_NORMAL
+
+                    val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    resolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, boundsOpts)
+                    } ?: throw IllegalStateException("Could not read selected image.")
+                    if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+                        throw IllegalStateException("Empty or unreadable photo — please try again.")
+                    }
+                    val maxDim = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
+                    var sample = 1
+                    while (maxDim / sample > 1600) sample *= 2
+
+                    val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                    val decoded = resolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, decodeOpts)
+                    } ?: throw IllegalStateException("Unable to decode image.")
+
+                    val rotDegrees = when (orientation) {
+                        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                        else -> 0f
+                    }
+                    val upright = if (rotDegrees != 0f) {
+                        val mat = Matrix().apply { postRotate(rotDegrees) }
+                        Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, mat, true).also {
+                            if (it !== decoded) decoded.recycle()
+                        }
+                    } else {
+                        decoded
+                    }
+
+                    val scale = minOf(1f, 1400f / maxOf(upright.width, upright.height).toFloat())
+                    val finalBmp = if (scale < 1f) {
+                        Bitmap.createScaledBitmap(
+                            upright,
+                            (upright.width * scale).toInt().coerceAtLeast(1),
+                            (upright.height * scale).toInt().coerceAtLeast(1),
+                            true,
+                        ).also { if (it !== upright) upright.recycle() }
+                    } else {
+                        upright
+                    }
+                    val baos = ByteArrayOutputStream()
+                    finalBmp.compress(Bitmap.CompressFormat.JPEG, 86, baos)
+                    val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                    finalBmp to b64
+                }
+            }
+            loaded.onSuccess { (bmp, b64) ->
+                _ui.update {
+                    it.copy(
+                        paperScan = it.paperScan.copy(
+                            bitmap = bmp,
+                            base64Jpeg = b64,
+                            result = null,
+                            error = "",
+                            complexityAnswer = "",
+                            complexityFeedback = "",
+                            complexityVerified = false,
+                            followupReply = "",
+                        ),
+                    )
+                }
+                showToast("Notebook photo loaded — tap Grade Paper Code!")
+            }.onFailure { err ->
+                showToast(err.message ?: "Failed to load photo")
+            }
+        }
+    }
+
+    fun gradePaperPhoto() {
+        val scan = _ui.value.paperScan
+        if (scan.base64Jpeg.isBlank() || scan.busy) return
+        val hadResultAlready = scan.result != null
+        val g = AdaptiveEngine.guideFor(_ui.value.curriculum, scan.question)
+        val hinglish = _ui.value.progress.hinglish
+        _ui.update {
+            it.copy(
+                paperScan = scan.copy(
+                    busy = true,
+                    error = "",
+                    complexityFeedback = "",
+                    complexityVerified = false,
+                    followupReply = "",
+                ),
+            )
+        }
+        viewModelScope.launch {
+            val res = aiClient.reviewHandwrittenCodeStructured(
+                config = _ui.value.keyConfig,
+                questionTitle = scan.question,
+                expectedPattern = g.pattern,
+                expectedComplexity = g.complexity,
+                imageBase64 = scan.base64Jpeg,
+                mimeType = "image/jpeg",
+                hinglish = hinglish,
+            )
+            res.onSuccess { rawReview ->
+                val missingT = !rawReview.timeComplexityWritten
+                val missingS = !rawReview.spaceComplexityWritten
+                val review = if (missingT || missingS) {
+                    rawReview.copy(
+                        complexityPrompt = rawReview.complexityPrompt.ifBlank {
+                            buildMissingComplexityPrompt(missingT, missingS, hinglish)
+                        },
+                    )
+                } else {
+                    rawReview.copy(complexityPrompt = "")
+                }
+                _ui.update { it.copy(paperScan = it.paperScan.copy(busy = false, result = review)) }
+                if (!hadResultAlready) {
+                    recordPaperCompetency(scan.question, review)
+                }
+                val fullSpeech = buildString {
+                    append(review.spokenFeedback)
+                    if (review.complexityPrompt.isNotBlank()) {
+                        append(" ")
+                        append(review.complexityPrompt)
+                    }
+                }
+                speak(fullSpeech)
+            }.onFailure { err ->
+                _ui.update {
+                    it.copy(
+                        paperScan = it.paperScan.copy(
+                            busy = false,
+                            error = err.message ?: "Vision grading failed. Check your Gemini key in AI Tutor -> Keys.",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateComplexityAnswer(text: String) {
+        _ui.update { it.copy(paperScan = it.paperScan.copy(complexityAnswer = text)) }
+    }
+
+    fun submitSpokenComplexity() {
+        val scan = _ui.value.paperScan
+        val review = scan.result ?: return
+        val answer = scan.complexityAnswer.trim()
+        if (answer.isBlank() || scan.complexityBusy || scan.complexityVerified) return
+        val missingT = !review.timeComplexityWritten
+        val missingS = !review.spaceComplexityWritten
+        val hinglish = _ui.value.progress.hinglish
+        _ui.update { it.copy(paperScan = scan.copy(complexityBusy = true)) }
+        viewModelScope.launch {
+            val res = aiClient.evaluateSpokenComplexity(
+                config = _ui.value.keyConfig,
+                questionTitle = scan.question,
+                expectedTime = review.timeComplexity,
+                expectedSpace = review.spaceComplexity,
+                missingTime = missingT,
+                missingSpace = missingS,
+                learnerAnswer = answer,
+                hinglish = hinglish,
+            )
+            val (passed, feedback) = res.getOrElse {
+                val lower = answer.lowercase()
+                val ok = lower.contains("o(") || lower.contains("order") || lower.contains("linear") || lower.contains("constant") || lower.contains("log")
+                val fb = if (hinglish) {
+                    if (ok) "Bahut badhiya! Aapne complexity clear explain ki — target hai Time ${review.timeComplexity}, Space ${review.spaceComplexity}."
+                    else "Chaliye note kar lijiye: is solution ki expected complexity Time ${review.timeComplexity} aur Space ${review.spaceComplexity} hai."
+                } else {
+                    if (ok) "Well done! You explained the complexity clearly — target is Time ${review.timeComplexity} and Space ${review.spaceComplexity}."
+                    else "Good try — for this solution, the expected complexity is Time ${review.timeComplexity} and Space ${review.spaceComplexity}."
+                }
+                ok to fb
+            }
+            recordCompetency(
+                axis = "complexity",
+                delta = if (passed) 8 else -4,
+                strengths = if (passed) listOf("Big-O complexity analysis") else emptyList(),
+                struggles = if (passed) emptyList() else listOf("Big-O complexity (${scan.question})"),
+            )
+            _ui.update {
+                it.copy(
+                    paperScan = it.paperScan.copy(
+                        complexityBusy = false,
+                        complexityFeedback = feedback,
+                        complexityVerified = passed,
+                    ),
+                )
+            }
+            speak(feedback)
+        }
+    }
+
+    fun updatePaperFollowupDraft(text: String) {
+        _ui.update { it.copy(paperScan = it.paperScan.copy(followupDraft = text)) }
+    }
+
+    fun askPaperFollowup() {
+        val scan = _ui.value.paperScan
+        val review = scan.result ?: return
+        val q = scan.followupDraft.trim()
+        if (q.isBlank() || scan.followupBusy) return
+        val hinglish = _ui.value.progress.hinglish
+        _ui.update { it.copy(paperScan = scan.copy(followupBusy = true)) }
+        val sys = aiClient.buildSystemPrompt(
+            "Discussing handwritten Java code review for ${scan.question}. Verdict: ${review.verdict} (${review.score}/100). Time: ${review.timeComplexity}, Space: ${review.spaceComplexity}. Feedback: ${review.spokenFeedback}",
+            hinglish,
+        )
+        viewModelScope.launch {
+            val res = aiClient.sendChat(
+                config = _ui.value.keyConfig,
+                messages = listOf(ChatMessage("user", q)),
+                systemPrompt = sys,
+            )
+            val reply = res.fold(
+                onSuccess = { it.text },
+                onFailure = { "Tip: Re-check the red/amber markers on your notebook photo and dry-run edge cases." },
+            )
+            _ui.update { it.copy(paperScan = it.paperScan.copy(followupBusy = false, followupReply = reply)) }
+            speak(reply)
+        }
+    }
+
+    // ===== Voice & Guided Interview Timers =====
+    fun selectTimerPreset(id: String) {
+        stopTimer()
+        _ui.update { it.copy(timerPresetId = id, timerElapsed = 0) }
+    }
+
+    fun toggleTimer() {
+        if (_ui.value.timerRunning) {
+            stopTimer()
+            return
+        }
+        val preset = InterviewTimerPresets.all.firstOrNull { it.id == _ui.value.timerPresetId }
+            ?: InterviewTimerPresets.pitch90
+        if (_ui.value.timerElapsed >= preset.totalSeconds) {
+            _ui.update { it.copy(timerElapsed = 0) }
+        }
+        _ui.update { it.copy(timerRunning = true) }
+        timerJob = viewModelScope.launch {
+            while (true) {
+                delay(1000)
+                val next = _ui.value.timerElapsed + 1
+                if (next >= preset.totalSeconds) {
+                    _ui.update { it.copy(timerElapsed = preset.totalSeconds, timerRunning = false) }
+                    showToast("Time's up! Wrap up cleanly.")
+                    break
+                } else {
+                    _ui.update { it.copy(timerElapsed = next) }
+                }
+            }
+        }
+    }
+
+    fun stopTimer() {
+        timerJob?.cancel()
+        timerJob = null
+        _ui.update { it.copy(timerRunning = false) }
+    }
+
+    fun resetTimer() {
+        stopTimer()
+        _ui.update { it.copy(timerElapsed = 0) }
+    }
+
+    fun updateVoiceTranscript(text: String) {
+        _ui.update { it.copy(voiceTranscript = text) }
+    }
+
+    // ===== Leitner Flashcards =====
+    fun selectFlashCategory(cat: String) {
+        val list = filteredFlashcards(cat)
+        _ui.update { it.copy(flashCategory = cat, flashOrder = list.map { f -> f.id }, flashIndex = 0, flashFlipped = false) }
+    }
+
+    private fun filteredFlashcards(cat: String) = when (cat) {
+        "All" -> _ui.value.curriculum.flashcards
+        "Due" -> {
+            val today = AdaptiveEngine.todayIso()
+            _ui.value.curriculum.flashcards.filter { fc ->
+                val srs = _ui.value.progress.flashcardSrs[fc.id.toString()]
+                srs == null || srs.nextDueDate.isBlank() || srs.nextDueDate <= today
+            }
+        }
+        else -> _ui.value.curriculum.flashcards.filter { it.category == cat }
+    }
+
+    fun flipFlashcard() = _ui.update { it.copy(flashFlipped = !it.flashFlipped) }
+
+    fun stepFlashcard(delta: Int) {
+        val size = _ui.value.flashOrder.size
+        if (size == 0) return
+        val next = (_ui.value.flashIndex + delta + size) % size
+        _ui.update { it.copy(flashIndex = next, flashFlipped = false) }
+    }
+
+    fun shuffleFlashcards() {
+        _ui.update { it.copy(flashOrder = it.flashOrder.shuffled(), flashIndex = 0, flashFlipped = false) }
+    }
+
+    fun rateFlashcard(knewIt: Boolean) {
+        val st = _ui.value
+        val id = st.flashOrder.getOrNull(st.flashIndex) ?: return
+        val key = id.toString()
+        updateProgress { p ->
+            val updatedSrs = AdaptiveEngine.updateFlashcardSrs(p.flashcardSrs[key], knewIt)
+            val updatedKnown = if (knewIt) p.known + (key to true) else p.known - key
+            p.copy(
+                known = updatedKnown,
+                flashcardSrs = p.flashcardSrs + (key to updatedSrs),
+            )
+        }
+        if (st.flashCategory == "Due" && knewIt) {
+            val remaining = st.flashOrder.filter { it != id }
+            val nextIdx = if (remaining.isEmpty()) 0 else st.flashIndex.coerceAtMost(remaining.lastIndex)
+            _ui.update { it.copy(flashOrder = remaining, flashIndex = nextIdx, flashFlipped = false) }
+        } else {
+            stepFlashcard(1)
+        }
+    }
+
+    // ===== Rapid-Fire Quiz =====
+    fun startQuiz() {
+        val total = _ui.value.curriculum.quiz.size
+        if (total == 0) return
+        val order = (0 until total).shuffled().take(10)
+        _ui.update { it.copy(quiz = QuizUiState(order = order, at = 0, score = 0, picked = -1)) }
+    }
+
+    fun answerQuiz(optIndex: Int) {
+        val qz = _ui.value.quiz ?: return
+        if (qz.picked != -1) return
+        val q = _ui.value.curriculum.quiz.getOrNull(qz.order.getOrNull(qz.at) ?: -1) ?: return
+        val right = optIndex == q.correctIndex
+        val newScore = qz.score + if (right) 1 else 0
+        recordCompetency(
+            axis = classifyQuizAxis(q.question),
+            delta = if (right) 4 else -3,
+            strengths = emptyList(),
+            struggles = if (right) emptyList() else listOf(q.question.take(32)),
+        )
+        _ui.update { it.copy(quiz = qz.copy(picked = optIndex, score = newScore)) }
+    }
+
+    fun nextQuizQuestion() {
+        val qz = _ui.value.quiz ?: return
+        val nextAt = qz.at + 1
+        if (nextAt >= qz.order.size) {
+            if (qz.score > _ui.value.progress.quizBest) {
+                updateProgress { it.copy(quizBest = qz.score) }
+            }
+        }
+        _ui.update { it.copy(quiz = qz.copy(at = nextAt, picked = -1)) }
+    }
+
+    // ===== Question Bank =====
+    fun updateBankQuery(q: String) = _ui.update { it.copy(bankQuery = q) }
+
+    fun toggleBankQuestion(key: String) {
+        updateProgress { p ->
+            val next = !(p.bank[key] ?: false)
+            p.copy(bank = p.bank + (key to next))
+        }
+    }
+
+    // ===== AI Tutor Chat & Key Settings =====
+    fun updateChatDraft(text: String) = _ui.update { it.copy(chatDraft = text) }
+
+    fun sendChatPrompt(customText: String? = null) {
+        val text = (customText ?: _ui.value.chatDraft).trim()
+        if (text.isBlank() || _ui.value.chatBusy) return
+        val userMsg = ChatMessage(role = "user", text = text, timestampIso = Instant.now().toString())
+        val history = (_ui.value.progress.chatHistory + userMsg).takeLast(24)
+        updateProgress { it.copy(chatHistory = history) }
+        _ui.update { it.copy(chatDraft = if (customText == null) "" else it.chatDraft, chatBusy = true, chatError = "") }
+
+        val st = _ui.value
+        val ctx = aiClient.buildContextSummary(st.curriculum, st.progress, st.teacher?.topic, st.teacher?.stage)
+        val sys = aiClient.buildSystemPrompt(ctx, st.progress.hinglish)
+
+        viewModelScope.launch {
+            val res = aiClient.sendChat(st.keyConfig, history, sys)
+            res.onSuccess { reply ->
+                val aiMsg = ChatMessage(
+                    role = "assistant",
+                    text = reply.text,
+                    provider = reply.provider,
+                    timestampIso = Instant.now().toString(),
+                )
+                updateProgress { p -> p.copy(chatHistory = (p.chatHistory + aiMsg).takeLast(24)) }
+                _ui.update { it.copy(chatBusy = false) }
+                if (_ui.value.progress.ttsEnabled) speak(reply.text)
+            }.onFailure { err ->
+                _ui.update { it.copy(chatBusy = false, chatError = err.message ?: "AI request failed.") }
+            }
+        }
+    }
+
+    fun clearChatHistory() {
+        updateProgress { it.copy(chatHistory = emptyList()) }
+        showToast("Chat history cleared")
+    }
+
+    fun saveApiKeys(geminiKey: String, groqKey: String, geminiModel: String, groqModel: String) {
+        val next = _ui.value.keyConfig.copy(
+            geminiKey = geminiKey.trim(),
+            groqKey = groqKey.trim(),
+            geminiModel = geminiModel.trim().ifBlank { AiKeyConfig.DEFAULT_GEMINI_MODEL },
+            groqModel = groqModel.trim().ifBlank { AiKeyConfig.DEFAULT_GROQ_MODEL },
+        )
+        _ui.update { it.copy(keyConfig = next, showKeySettings = false) }
+        viewModelScope.launch(Dispatchers.IO) { keyStore.save(next) }
+        showToast("Keys saved securely in Android Keystore")
+    }
+
+    fun clearApiKeys() {
+        viewModelScope.launch {
+            val reloaded = withContext(Dispatchers.IO) {
+                keyStore.clearKeys()
+                keyStore.load()
+            }
+            _ui.update { it.copy(keyConfig = reloaded) }
+            showToast("API keys cleared")
+        }
+    }
+
+    // ===== Progress, Reminders & JSON Export/Import =====
+    fun setReminderConfig(enabled: Boolean, hour: Int) {
+        val clamped = hour.coerceIn(6, 22)
+        StudyReminderScheduler.scheduleOrCancel(getApplication(), enabled, clamped)
+        updateProgress { it.copy(reminderEnabled = enabled, reminderHour = clamped) }
+        showToast(if (enabled) "Daily reminder set for $clamped:00" else "Daily reminder paused")
+    }
+
+    fun exportProgressJson(): String = repository.encodeExportJson(_ui.value.progress)
+
+    fun importProgressJson(raw: String) {
+        val res = repository.parseAndMergeImport(_ui.value.progress, raw)
+        res.onSuccess { merged ->
+            updateProgress { merged }
+            _ui.update { it.copy(appTheme = AppThemeId.fromKey(merged.themeMode)) }
+            showToast("Progress merged cleanly!")
+        }.onFailure { err ->
+            showToast("Invalid progress JSON: ${err.message}")
+        }
+    }
+
+    fun resetAllProgress() {
+        val fresh = UserProgress(themeMode = _ui.value.appTheme.key, hinglish = _ui.value.progress.hinglish)
+        updateProgress { fresh }
+        showToast("Progress reset cleanly")
+    }
+
+    // ===== Competency Intelligence Graph Helpers =====
+    private fun axisForTopic(topic: TeacherTopic): String {
+        val p = topic.pillar.lowercase()
+        val id = topic.id.lowercase()
+        return when {
+            id.contains("bigo") || id.contains("complex") -> "complexity"
+            p.contains("dsa") -> "dsa"
+            p.contains("java") || p.contains("spring") || id == "spring" -> "java"
+            p.contains("mysql") || p.contains("sql") || p.contains("data") || p.contains("redis") || id == "sql" -> "data"
+            p.contains("system") || p.contains("payment") || p.contains("k8s") || p.contains("devops") || p.contains("design") || id == "k8s" || id == "lld" -> "design"
+            else -> "coding"
+        }
+    }
+
+    private fun classifyQuizAxis(qText: String): String {
+        val s = qText.lowercase()
+        return when {
+            Regex("big-o|o\\(|time complex|space complex|master theorem|amortized").containsMatchIn(s) -> "complexity"
+            Regex("mysql|index|mvcc|acid|isolat|b\\+tree|sql|redis|cache|lock|deadlock").containsMatchIn(s) -> "data"
+            Regex("design|idempoten|outbox|kafka|webhook|shard|rate limit|circuit|k8s|kubernetes|microservice|payment").containsMatchIn(s) -> "design"
+            Regex("java|jvm|gc|spring|bean|transactional|thread|volatile|hashmap|concurrent|stream|virtual").containsMatchIn(s) -> "java"
+            Regex("two sum|sliding window|dp|dynamic|bfs|dfs|heap|tree|graph|stack|linked|binary search|subarray|interval").containsMatchIn(s) -> "dsa"
+            else -> "coding"
+        }
+    }
+
+    private fun recordCompetency(
+        axis: String,
+        delta: Int,
+        strengths: List<String> = emptyList(),
+        struggles: List<String> = emptyList(),
+        scanSummary: GradedScanSummary? = null,
+    ) {
+        updateProgress { p ->
+            val cg = p.competencyGraph
+            val curVal = cg.axes[axis] ?: 30
+            val nextAxes = cg.axes + (axis to (curVal + delta).coerceIn(5, 100))
+            val nextStrengths = cg.strengths.toMutableMap()
+            strengths.forEach { tag ->
+                val clean = tag.trim()
+                if (clean.isNotBlank()) nextStrengths[clean] = (nextStrengths[clean] ?: 0) + 1
+            }
+            val nextStruggles = cg.struggles.toMutableMap()
+            struggles.forEach { tag ->
+                val clean = tag.trim()
+                if (clean.isNotBlank()) nextStruggles[clean] = (nextStruggles[clean] ?: 0) + 1
+            }
+            val nextHistory = if (scanSummary != null) {
+                (listOf(scanSummary) + cg.scanHistory).take(15)
+            } else {
+                cg.scanHistory
+            }
+            p.copy(
+                competencyGraph = cg.copy(
+                    axes = nextAxes,
+                    strengths = nextStrengths,
+                    struggles = nextStruggles,
+                    scanHistory = nextHistory,
+                ),
+            )
+        }
+    }
+
+    private fun recordPaperCompetency(question: String, review: AnnotatedPaperReview) {
+        val delta = when (review.verdict) {
+            "alone" -> 10
+            "hint" -> 2
+            else -> -6
+        }
+        val summary = GradedScanSummary(
+            question = question,
+            date = AdaptiveEngine.todayIso(),
+            score = review.score,
+            verdict = review.verdict,
+            struggles = review.struggleTags,
+        )
+        recordCompetency(
+            axis = "coding",
+            delta = delta,
+            strengths = review.strengthTags,
+            struggles = review.struggleTags,
+            scanSummary = summary,
+        )
+        if (!review.timeComplexityWritten || !review.spaceComplexityWritten) {
+            recordCompetency(axis = "complexity", delta = -4, struggles = listOf("Write Time & Space Big-O on paper"))
+        } else {
+            recordCompetency(axis = "complexity", delta = 4)
+        }
+    }
+
+    fun buildMissingComplexityPrompt(missingTime: Boolean, missingSpace: Boolean, hinglish: Boolean): String {
+        return if (hinglish) {
+            when {
+                missingTime && missingSpace -> "Ek chhota sa check: aapne page par Time Complexity aur Space Complexity nahi likhi. Kya aap bol kar bata sakte hain is code ki Time aur Space complexity kya hogi?"
+                missingTime -> "Aapne Space Complexity likh di hai, par Time Complexity page par miss ho gayi. Kya aap bol kar bata sakte hain is code ki Time Complexity kya hai?"
+                else -> "Aapne Time Complexity likh di hai, par Space Complexity page par miss ho gayi. Kya aap bol kar bata sakte hain is code ki Space Complexity kya hai?"
+            }
+        } else {
+            when {
+                missingTime && missingSpace -> "Quick check: I did not see Time Complexity or Space Complexity written on the page. Could you tell me aloud what the Time and Space complexity of your solution is?"
+                missingTime -> "You wrote Space Complexity, but Time Complexity is missing from the page. Could you state the Time Complexity aloud?"
+                else -> "You wrote Time Complexity, but Space Complexity is missing from the page. Could you state the Space Complexity aloud?"
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        stopTimer()
+        stopLiveCode()
+        prepJob?.cancel()
+        stopSpeaking()
+        voiceCoach.release()
+    }
+}

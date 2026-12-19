@@ -6,6 +6,8 @@ import com.ankitatutor.android.data.model.ProgressExportEnvelope
 import com.ankitatutor.android.data.model.UserProgress
 import com.ankitatutor.android.domain.AdaptiveEngine
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -22,6 +24,8 @@ class TutorRepository(private val context: Context) {
         prettyPrint = true
         coerceInputValues = true
     }
+
+    private val saveMutex = Mutex()
 
     private val progressFile: File
         get() = File(context.filesDir, PROGRESS_FILE_NAME)
@@ -54,11 +58,14 @@ class TutorRepository(private val context: Context) {
     }
 
     suspend fun saveProgress(progress: UserProgress) = withContext(Dispatchers.IO) {
-        val tmp = File(context.filesDir, "$PROGRESS_FILE_NAME.tmp")
-        tmp.writeText(json.encodeToString(progress))
-        if (!tmp.renameTo(progressFile)) {
-            progressFile.writeText(tmp.readText())
-            tmp.delete()
+        saveMutex.withLock {
+            val tmp = File(context.filesDir, "$PROGRESS_FILE_NAME.${System.nanoTime()}.tmp")
+            val serialized = json.encodeToString(progress)
+            tmp.writeText(serialized)
+            if (!tmp.renameTo(progressFile)) {
+                progressFile.writeText(serialized)
+                tmp.delete()
+            }
         }
     }
 

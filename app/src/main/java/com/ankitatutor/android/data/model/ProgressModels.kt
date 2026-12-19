@@ -74,10 +74,14 @@ data class AnnotatedPaperReview(
     val score: Int,
     val timeComplexity: String,
     val spaceComplexity: String,
+    val timeComplexityWritten: Boolean = true,
+    val spaceComplexityWritten: Boolean = true,
+    val complexityPrompt: String = "",
     val spokenFeedback: String,
     val annotations: List<PaperAnnotation> = emptyList(),
     val strengthTags: List<String> = emptyList(),
     val struggleTags: List<String> = emptyList(),
+    val provider: String = "Gemini Vision",
 )
 
 @Serializable

@@ -1,14 +1,16 @@
-# PrepBoard Release R8 / ProGuard Rules
--keepattributes JavascriptInterface,Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations
+# PrepBoard Pure Native Jetpack Compose Release R8 / ProGuard Rules
+-keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,*Annotation*
 
-# Keep WebView JS Bridge methods so R8 never strips or renames them in release builds
--keepclassmembers class * {
-    @android.webkit.JavascriptInterface <methods>;
+# Keep WorkManager custom worker constructor
+-keep class com.ankitatutor.android.notifications.StudyReminderWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
--keep class com.ankitatutor.android.MainActivity$PrepBoardAndroidBridge { *; }
 
-# Keep kotlinx.serialization models & companions
--keepattributes *Annotation*, InnerClasses
+# Suppress optional annotation warnings in R8 full mode (OkHttp / Tink / Guava annotations)
+-dontwarn javax.annotation.**
+-dontwarn com.google.errorprone.annotations.**
+
+# Keep kotlinx.serialization models & generated serializers
 -dontnote kotlinx.serialization.AnnotationsKt
 -keepclassmembers class kotlinx.serialization.json.** {
     *** Companion;

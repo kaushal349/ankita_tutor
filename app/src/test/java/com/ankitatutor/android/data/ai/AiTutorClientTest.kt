@@ -112,4 +112,74 @@ class AiTutorClientTest {
         assertTrue(body.contains("Hash Map"))
         assertTrue(body.contains("transaction 9"))
     }
+
+    @Test
+    fun `reviewHandwrittenCodeStructured parses JSON annotations and missing complexity flags`() = runTest {
+        val structuredJson = """
+            {
+              "verdict": "hint",
+              "score": 78,
+              "timeComplexity": "O(n)",
+              "spaceComplexity": "O(n)",
+              "timeComplexityWritten": false,
+              "spaceComplexityWritten": true,
+              "complexityPrompt": "You wrote Space Complexity, but Time Complexity is missing. Could you state it aloud?",
+              "spokenFeedback": "Clean HashMap lookup! Just note the Time Complexity on the sheet.",
+              "annotations": [
+                {"yPercent": 32, "type": "correct", "label": "Good O(1) lookup", "fix": ""},
+                {"yPercent": 72, "type": "warning", "label": "Add Time O(n)", "fix": "// Time: O(n), Space: O(n)"}
+              ],
+              "strengthTags": ["HashMap complement"],
+              "struggleTags": ["Missing Time Big-O"]
+            }
+        """.trimIndent().replace("\"", "\\\"").replace("\n", "")
+        geminiServer.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"candidates":[{"content":{"parts":[{"text":"$structuredJson"}]}}]}""",
+            ),
+        )
+
+        val result = client.reviewHandwrittenCodeStructured(
+            config = AiKeyConfig(geminiKey = "gem_test"),
+            questionTitle = "Two Sum",
+            expectedPattern = "HashMap",
+            expectedComplexity = "O(n) time, O(n) space",
+            imageBase64 = "ZmFrZV9qcGVn",
+            hinglish = false,
+        )
+
+        assertTrue(result.isSuccess)
+        val rev = result.getOrThrow()
+        assertEquals("hint", rev.verdict)
+        assertEquals(78, rev.score)
+        assertEquals(false, rev.timeComplexityWritten)
+        assertEquals(true, rev.spaceComplexityWritten)
+        assertEquals(2, rev.annotations.size)
+        assertEquals("Good O(1) lookup", rev.annotations[0].label)
+    }
+
+    @Test
+    fun `evaluateSpokenComplexity parses CORRECT marker cleanly`() = runTest {
+        geminiServer.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"candidates":[{"content":{"parts":[{"text":"[CORRECT] Exactly right! Single pass gives O(n) time and the HashMap uses O(n) space."}]}}]}""",
+            ),
+        )
+
+        val result = client.evaluateSpokenComplexity(
+            config = AiKeyConfig(geminiKey = "gem_test"),
+            questionTitle = "Two Sum",
+            expectedTime = "O(n)",
+            expectedSpace = "O(n)",
+            missingTime = true,
+            missingSpace = false,
+            learnerAnswer = "Time is O of n",
+            hinglish = false,
+        )
+
+        assertTrue(result.isSuccess)
+        val (passed, feedback) = result.getOrThrow()
+        assertTrue(passed)
+        assertTrue(feedback.contains("Single pass"))
+    }
 }

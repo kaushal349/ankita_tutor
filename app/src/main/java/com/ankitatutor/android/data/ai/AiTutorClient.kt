@@ -1,8 +1,10 @@
 package com.ankitatutor.android.data.ai
 
 import com.ankitatutor.android.data.model.AiKeyConfig
+import com.ankitatutor.android.data.model.AnnotatedPaperReview
 import com.ankitatutor.android.data.model.ChatMessage
 import com.ankitatutor.android.data.model.CurriculumData
+import com.ankitatutor.android.data.model.PaperAnnotation
 import com.ankitatutor.android.data.model.TeacherTopic
 import com.ankitatutor.android.data.model.UserProgress
 import com.ankitatutor.android.domain.AdaptiveEngine
@@ -14,6 +16,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -48,7 +51,7 @@ class AiTutorClient(
         activeTopic: TeacherTopic? = null,
         activeStage: String? = null,
     ): String {
-        val next = AdaptiveEngine.nextTopicInfo(curriculum, progress)
+        val next = AdaptiveEngine.nextTopicInfoOrNull(curriculum, progress)
         val weak = AdaptiveEngine.weakTopics(curriculum, progress)
             .map { "${it.title} (${AdaptiveEngine.masteryOf(progress, it.id).score}%)" }
         val understood = AdaptiveEngine.understoodTopics(curriculum, progress).map { it.title }
@@ -57,7 +60,7 @@ class AiTutorClient(
         val currentDesc = if (activeTopic != null) {
             "${activeTopic.title} (stage: ${activeStage ?: "overview"})"
         } else {
-            next.topic.title
+            next?.topic?.title ?: "General Java & DSA Prep"
         }
         val diagDesc = progress.diag?.let { "${it.level} ${it.score}/${it.total}" } ?: "not taken"
         val hinglishDesc = if (progress.hinglish) {
@@ -67,7 +70,9 @@ class AiTutorClient(
         }
         return buildString {
             append("Current lesson/topic: $currentDesc. ")
-            append("Next adaptive lesson: ${next.topic.title} — ${next.reason} ")
+            if (next != null) {
+                append("Next adaptive lesson: ${next.topic.title} — ${next.reason} ")
+            }
             append("Weak topics: ${if (weak.isNotEmpty()) weak.joinToString(", ") else "none flagged yet"}. ")
             append("Understood topics: ${if (understood.isNotEmpty()) understood.joinToString(", ") else "none yet"}. ")
             append("DSA redos in queue: $dueRedos. ")
@@ -291,6 +296,188 @@ class AiTutorClient(
     }
 
     /**
+     * Structured JSON Gemini Vision reviewer for native Compose Red-Pen Paper Code Grader.
+     * Detects line-level annotations AND whether Time & Space Complexity were written on paper.
+     */
+    suspend fun reviewHandwrittenCodeStructured(
+        config: AiKeyConfig,
+        questionTitle: String,
+        expectedPattern: String,
+        expectedComplexity: String,
+        imageBase64: String,
+        mimeType: String = "image/jpeg",
+        hinglish: Boolean = true,
+    ): Result<AnnotatedPaperReview> = withContext(Dispatchers.IO) {
+        if (config.geminiKey.isBlank()) {
+            return@withContext Result.failure(
+                IllegalStateException("Add a free Gemini API key in AI Tutor -> Keys to scan handwritten code with Gemini Vision."),
+            )
+        }
+        runCatching {
+            val encodedModel = URLEncoder.encode(config.geminiModel, "UTF-8")
+            val url = "${geminiBaseUrl.trimEnd('/')}/v1beta/models/$encodedModel:generateContent"
+            val prompt = """
+                You are a respectful, encouraging senior Java interview mentor grading a photographed handwritten solution for "$questionTitle" (Target pattern: $expectedPattern, Target complexity: $expectedComplexity).
+                ${languageAndToneInstruction(hinglish)}
+                Inspect the exact image carefully — check BOTH the Java code AND whether the learner explicitly wrote Time Complexity and Space Complexity on the notebook page. Return ONLY valid JSON matching this schema:
+                {
+                  "verdict": "alone" | "hint" | "failed",
+                  "score": 0-100 integer,
+                  "timeComplexity": "actual time complexity of written code, e.g. O(n)",
+                  "spaceComplexity": "actual space complexity of written code, e.g. O(n)",
+                  "timeComplexityWritten": true or false (true ONLY if time complexity is written on the page),
+                  "spaceComplexityWritten": true or false (true ONLY if space complexity is written on the page),
+                  "complexityPrompt": "If either timeComplexityWritten or spaceComplexityWritten is false, write 1 polite spoken sentence asking aloud for the missing complexity (obey language mode, zero markdown). Else empty string.",
+                  "spokenFeedback": "3 concise, respectful, encouraging spoken sentences (zero markdown, zero asterisks, zero slang) praising what worked and explaining any line-level correction.",
+                  "annotations": [
+                    { "yPercent": 12-88 integer, "type": "correct" | "warning" | "bug", "label": "short <=26 char margin mark", "fix": "corrected Java line or empty string" }
+                  ],
+                  "strengthTags": ["1 to 3 concise skill tags nailed"],
+                  "struggleTags": ["0 to 3 concise mistake/struggle tags if any"]
+                }
+            """.trimIndent()
+
+            val payload = buildJsonObject {
+                put(
+                    "contents",
+                    buildJsonArray {
+                        add(
+                            buildJsonObject {
+                                put("role", JsonPrimitive("user"))
+                                put(
+                                    "parts",
+                                    buildJsonArray {
+                                        add(buildJsonObject { put("text", JsonPrimitive(prompt)) })
+                                        add(
+                                            buildJsonObject {
+                                                put(
+                                                    "inlineData",
+                                                    buildJsonObject {
+                                                        put("mimeType", JsonPrimitive(mimeType))
+                                                        put("data", JsonPrimitive(imageBase64))
+                                                    },
+                                                )
+                                            },
+                                        )
+                                    },
+                                )
+                            },
+                        )
+                    },
+                )
+                put(
+                    "generationConfig",
+                    buildJsonObject {
+                        put("temperature", JsonPrimitive(0.25))
+                        put("maxOutputTokens", JsonPrimitive(1100))
+                        put("responseMimeType", JsonPrimitive("application/json"))
+                    },
+                )
+            }
+
+            val req = Request.Builder()
+                .url(url)
+                .header("Content-Type", "application/json")
+                .header("x-goog-api-key", config.geminiKey)
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+
+            httpClient.newCall(req).execute().use { resp ->
+                val bodyStr = resp.body?.string().orEmpty()
+                val root = runCatching { json.parseToJsonElement(bodyStr).jsonObject }.getOrNull()
+                if (!resp.isSuccessful) {
+                    val msg = root?.get("error")?.jsonObject?.get("message")?.jsonPrimitive?.content
+                        ?: "HTTP ${resp.code}"
+                    throw IllegalStateException(msg)
+                }
+                val parts = root?.get("candidates")?.jsonArray?.firstOrNull()
+                    ?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
+                    ?: JsonArray(emptyList())
+                val rawTxt = parts.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.content }
+                    .joinToString("")
+                    .trim()
+                val cleaned = rawTxt
+                    .replace(Regex("^```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
+                    .replace(Regex("\\s*```$"), "")
+                    .trim()
+                val jsonSlice = if (cleaned.startsWith("{")) cleaned else {
+                    val s = cleaned.indexOf('{')
+                    val e = cleaned.lastIndexOf('}')
+                    if (s >= 0 && e > s) cleaned.substring(s, e + 1) else cleaned
+                }
+                val obj = json.parseToJsonElement(jsonSlice).jsonObject
+                val verdictRaw = obj["verdict"]?.jsonPrimitive?.contentOrNull ?: "hint"
+                val verdict = if (verdictRaw in listOf("alone", "hint", "failed")) verdictRaw else "hint"
+                val score = obj["score"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(0, 100)
+                    ?: when (verdict) { "alone" -> 90; "hint" -> 65; else -> 40 }
+                val tcWritten = obj["timeComplexityWritten"]?.jsonPrimitive?.contentOrNull?.lowercase()?.toBooleanStrictOrNull() ?: true
+                val scWritten = obj["spaceComplexityWritten"]?.jsonPrimitive?.contentOrNull?.lowercase()?.toBooleanStrictOrNull() ?: true
+                val anns = (obj["annotations"] as? JsonArray).orEmpty().take(4).mapNotNull { el ->
+                    val a = el as? JsonObject ?: return@mapNotNull null
+                    PaperAnnotation(
+                        yPercent = a["yPercent"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(10, 88) ?: 40,
+                        type = a["type"]?.jsonPrimitive?.contentOrNull ?: "warning",
+                        label = a["label"]?.jsonPrimitive?.contentOrNull.orEmpty().take(28),
+                        fix = a["fix"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    )
+                }
+                val strengths = (obj["strengthTags"] as? JsonArray).orEmpty()
+                    .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { s -> s.isNotBlank() } }
+                val struggles = (obj["struggleTags"] as? JsonArray).orEmpty()
+                    .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { s -> s.isNotBlank() } }
+                AnnotatedPaperReview(
+                    verdict = verdict,
+                    score = score,
+                    timeComplexity = obj["timeComplexity"]?.jsonPrimitive?.contentOrNull ?: expectedComplexity,
+                    spaceComplexity = obj["spaceComplexity"]?.jsonPrimitive?.contentOrNull ?: "O(n)",
+                    timeComplexityWritten = tcWritten,
+                    spaceComplexityWritten = scWritten,
+                    complexityPrompt = obj["complexityPrompt"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    spokenFeedback = obj["spokenFeedback"]?.jsonPrimitive?.contentOrNull
+                        ?: "Nice attempt! Review the highlighted marks on your notebook photo.",
+                    annotations = anns,
+                    strengthTags = strengths,
+                    struggleTags = struggles,
+                    provider = "Gemini Vision",
+                )
+            }
+        }
+    }
+
+    /**
+     * Focused on-topic Big-O complexity evaluator when Time or Space complexity was missing on paper.
+     */
+    suspend fun evaluateSpokenComplexity(
+        config: AiKeyConfig,
+        questionTitle: String,
+        expectedTime: String,
+        expectedSpace: String,
+        missingTime: Boolean,
+        missingSpace: Boolean,
+        learnerAnswer: String,
+        hinglish: Boolean,
+    ): Result<Pair<Boolean, String>> {
+        val targetDesc = when {
+            missingTime && missingSpace -> "Time $expectedTime and Space $expectedSpace"
+            missingTime -> "Time $expectedTime"
+            else -> "Space $expectedSpace"
+        }
+        val prompt = """
+            DSA Problem: "$questionTitle". Expected missing complexity: $targetDesc.
+            The learner answered aloud: "$learnerAnswer".
+            ${languageAndToneInstruction(hinglish)}
+            Start your reply with "[CORRECT]" if their stated complexity is accurate, or "[NEEDS_FIX]" otherwise, followed by 2 concise spoken sentences (zero markdown, zero unrelated follow-up questions) confirming or gently correcting their Big-O analysis strictly for "$questionTitle".
+        """.trimIndent()
+        val sys = "You are a focused Java DSA mentor grading ONLY the learner's Time/Space Big-O answer for \"$questionTitle\". Do NOT switch topics or ask unrelated questions. ${languageAndToneInstruction(hinglish)}"
+        return sendChat(config, listOf(ChatMessage("user", prompt)), sys).map { res ->
+            val trimmed = res.text.trim()
+            val passed = trimmed.startsWith("[CORRECT]", ignoreCase = true)
+            val clean = trimmed.replace(Regex("^\\[(CORRECT|NEEDS_FIX)]\\s*", RegexOption.IGNORE_CASE), "").trim()
+            passed to clean
+        }
+    }
+
+    /**
      * Synthesizes warm, human-sounding tutor speech via Gemini 3.8 TTS (v1beta Interactions API).
      * Returns raw WAV bytes (audio/wav) ready for Android MediaPlayer / AudioTrack playback.
      */
@@ -471,6 +658,19 @@ class AiTutorClient(
             }
         }
         return ready
+    }
+
+    fun ttsCacheCount(): Int {
+        val dir = cacheDir?.let { java.io.File(it, "prepboard_tts") } ?: return 0
+        return dir.listFiles()?.count { it.isFile && it.name.endsWith(".wav") } ?: 0
+    }
+
+    fun clearTtsCache(): Int {
+        val dir = cacheDir?.let { java.io.File(it, "prepboard_tts") } ?: return 0
+        val files = dir.listFiles().orEmpty()
+        var deleted = 0
+        files.forEach { if (it.isFile && it.delete()) deleted++ }
+        return deleted
     }
 
     private fun ttsCacheFile(model: String, voice: String, style: String, text: String): java.io.File? {
