@@ -405,7 +405,7 @@ private fun PrepBoardRoot(
                                 .clickable { vm.toggleHinglish() },
                         ) {
                             Text(
-                                text = if (ui.progress.hinglish) "HI / EN" else "EN Only",
+                                text = if (ui.progress.hinglish) "Voice: IN" else "Voice: EN",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (ui.progress.hinglish) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),

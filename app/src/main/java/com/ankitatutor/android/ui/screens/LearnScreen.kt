@@ -926,7 +926,7 @@ private fun JavaLiveCodeSection(
             }
         }
 
-        // Teacher narration caption
+        // Teacher narration caption (100% clean English on screen; speaks Indian Hinglish when Voice: IN is ON)
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -935,11 +935,11 @@ private fun JavaLiveCodeSection(
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = if (hinglish) step.captionHi else step.captionEn,
+                    text = step.captionEn,
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Text(
-                    text = if (hinglish) step.noteHi else step.noteEn,
+                    text = step.noteEn,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -986,11 +986,7 @@ private fun JavaLiveCodeSection(
                     }
                     if (picked != null) {
                         val right = picked == cp.correctIndex
-                        val fb = if (hinglish) {
-                            if (right) cp.rightHi else cp.wrongHi
-                        } else {
-                            if (right) cp.rightEn else cp.wrongEn
-                        }
+                        val fb = if (right) cp.rightEn else cp.wrongEn
                         Text(fb, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = TutorTheme.colors.goldInk)
                     }
                 }
@@ -1099,13 +1095,11 @@ private fun TeacherSessionScreen(
     // Pre-cache all deterministic slides (Intro + Main Whiteboard frames + Step 1 + Step 2)
     val allDeterministicSlides = remember(topic.id, hinglish) {
         buildList {
-            val uc = if (hinglish && topic.useCaseHi.isNotBlank()) topic.useCaseHi else topic.useCaseEn
+            val uc = if (hinglish && topic.useCaseSpeechHi.isNotBlank()) topic.useCaseSpeechHi else topic.useCaseEn
             if (uc.isNotBlank()) add(uc)
             topic.animation.frames.forEach { add(frameSpeechText(it, hinglish)) }
-            val s1 = if (hinglish && topic.step1.hinglish.isNotBlank()) topic.step1.hinglish else topic.step1.body
-            add(s1)
-            val s2 = if (hinglish && topic.step2.hinglish.isNotBlank()) topic.step2.hinglish else topic.step2.body
-            add(s2)
+            add(topic.step1.body)
+            add(topic.step2.body)
         }
     }
 
@@ -1297,10 +1291,11 @@ private fun TeacherSessionScreen(
                     }
                 }
 
-                // CHAPTER 1: Pure Video-Mode Whiteboard Intro (Why Learn This & Real-World Use Case + Prepare Lesson!)
+                // CHAPTER 1: Pure Video-Mode Whiteboard Intro (100% clean English text; Indian spoken voice when ON!)
                 "intro" -> {
                     item {
-                        val useCaseText = if (hinglish && topic.useCaseHi.isNotBlank()) topic.useCaseHi else topic.useCaseEn.ifBlank { topic.goal }
+                        val useCaseDisplay = topic.useCaseEn.ifBlank { topic.goal }
+                        val useCaseSpeak = if (hinglish && topic.useCaseSpeechHi.isNotBlank()) topic.useCaseSpeechHi else useCaseDisplay
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = if (ui.chalkMode) Color(0xFF0E1F1B) else Color(0xFFFCFBF7),
@@ -1310,9 +1305,9 @@ private fun TeacherSessionScreen(
                             val ink = if (ui.chalkMode) Color(0xFFF2F7F5) else Color(0xFF172126)
                             val accent = if (ui.chalkMode) Color(0xFF34D399) else Color(0xFF0C5B4C)
                             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text("CHAPTER 1 · WHY & REAL-WORLD USE CASE", style = MaterialTheme.typography.labelSmall, color = accent)
+                                Text("CHAPTER 1 · CONTEXT & REAL-WORLD USE CASE", style = MaterialTheme.typography.labelSmall, color = accent)
                                 Text(topic.title, style = MaterialTheme.typography.headlineSmall, color = ink)
-                                Text(useCaseText, style = MaterialTheme.typography.bodyLarge, color = ink)
+                                Text(useCaseDisplay, style = MaterialTheme.typography.bodyLarge, color = ink)
                                 if (topic.linkedDsa.isNotEmpty()) {
                                     Text(
                                         text = "DSA Implementations covered: ${topic.linkedDsa.joinToString(" · ")}",
@@ -1325,16 +1320,21 @@ private fun TeacherSessionScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Button(onClick = { vm.speak(useCaseText) }) {
+                                    Button(onClick = { vm.speak(useCaseSpeak) }) {
                                         Icon(AppIcons.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text("Listen to Intro")
                                     }
-                                    OutlinedButton(onClick = { vm.prepareLessonAudio(allDeterministicSlides) }) {
+                                    val isPrepared = topic.id in ui.preparedTopicIds
+                                    OutlinedButton(onClick = { vm.prepareDeepMasterclass(topic) }) {
                                         Icon(AppIcons.Bolt, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(5.dp))
                                         Text(
-                                            text = if (ui.prepActive) "Caching ${ui.prepDone}/${ui.prepTotal}" else "Prepare Lesson Offline",
+                                            text = when {
+                                                ui.prepActive -> ui.prepStatusLabel.ifBlank { "Preparing ${ui.prepDone}/${ui.prepTotal}" }
+                                                isPrepared -> "Masterclass Ready Offline"
+                                                else -> "Prepare Deep Lesson"
+                                            },
                                             color = ink,
                                         )
                                     }

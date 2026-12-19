@@ -124,21 +124,12 @@ fun AiTutorScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TutorTheme.colors.muted,
                             )
-                            val starters = if (ui.progress.hinglish) {
-                                listOf(
-                                    "Sliding Window bilkul basic se example ke saath samjhao",
-                                    "HashMap internals aur collision handling par mera knowledge test lo",
-                                    "Dynamic Programming (Climbing Stairs) step-by-step padhao",
-                                    "Payment Idempotency aur retries real-world example se samjhao",
-                                )
-                            } else {
-                                listOf(
-                                    "Teach me Sliding Window from scratch with an example and quiz me",
-                                    "Test my understanding of Java HashMap & ConcurrentHashMap",
-                                    "Walk me through Dynamic Programming using Climbing Stairs",
-                                    "Explain Payment Idempotency & webhook retries step by step",
-                                )
-                            }
+                            val starters = listOf(
+                                "Explain Sliding Window from everyday context first, then quiz me",
+                                "Teach me Dijkstra's Algorithm step-by-step like Grokking Algorithms",
+                                "Walk me through Dynamic Programming (Climbing Stairs) before coding",
+                                "Explain Java HashMap & Payment Idempotency with concrete examples",
+                            )
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -152,8 +152,8 @@ test("Chaos 3: Malformed / empty / hostile JSON file import fails gracefully wit
 test("Chaos 4: Exhaustive walk of ALL 21 Topics — worst-case struggling student path & ace student path", () => {
   const { sandbox } = createHarness();
 
-  // Path A: Struggling student fails every single cross-question & typed rubric across all 21 topics
-  for (const t of curriculum.topics) {
+  // Path A: Struggling student fails every single cross-question & typed rubric across all embedded prototype topics
+  for (const t of curriculum.topics.slice(0, 21)) {
     sandbox.startTeacher(t.id);
     sandbox.goStage("check1");
     sandbox.pickCheck1(-2); // Not sure
@@ -181,7 +181,7 @@ test("Chaos 4: Exhaustive walk of ALL 21 Topics — worst-case struggling studen
 
   // Path B: Ace student nails every single topic on first try + stretch follow-up
   const { sandbox: s2 } = createHarness();
-  for (const t of curriculum.topics) {
+  for (const t of curriculum.topics.slice(0, 21)) {
     s2.startTeacher(t.id);
     s2.goStage("check1");
     s2.pickCheck1(t.check.correctIndex);

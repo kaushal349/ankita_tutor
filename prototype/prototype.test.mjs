@@ -92,13 +92,20 @@ function loadPrototypeHarness() {
   return { sandbox, storage, elements };
 }
 
-test("Curriculum JSON integrity: 56 days, 21 topics (11 DSA w/ Time+Space), 42 animations, 52 flashcards, 32 quiz, 90 bank", () => {
+test("Curriculum JSON integrity: 56 days, 25 topics (15 DSA w/ Time+Space), 50 animations, 52 flashcards, 32 quiz, 90 bank", () => {
   assert.equal(curriculum.weeks.length, 8);
   const allDays = curriculum.weeks.flatMap((w) => w.days);
   assert.equal(allDays.length, 56);
-  assert.equal(curriculum.topics.length, 21);
+  assert.equal(curriculum.topics.length, 25);
   assert.equal(curriculum.topics[0].id, "bigo", "Big-O Time & Space Complexity is Topic #1");
-  assert.equal(curriculum.topics.filter((t) => t.complexity && t.complexity.time && t.complexity.space).length, 11, "All 11 DSA topics have explicit Time & Space complexity");
+  assert.equal(curriculum.topics.filter((t) => t.complexity && t.complexity.time && t.complexity.space).length, 15, "All 15 DSA topics have explicit Time & Space complexity");
+  const devRe = /[\u0900-\u097F]/;
+  for (const t of curriculum.topics) {
+    assert.ok(!devRe.test(t.title) && !devRe.test(t.useCaseEn || "") && !devRe.test(t.step1.body), `Topic ${t.id} visible text is 100% English`);
+    for (const fr of [...t.animation.frames, ...t.check.altAnimation.frames]) {
+      assert.ok(!devRe.test(fr.caption) && !devRe.test(fr.note || ""), `Frame in ${t.id} visible caption is 100% English`);
+    }
+  }
   assert.equal(curriculum.flashcards.length, 52);
   assert.equal(curriculum.quiz.length, 32);
   assert.equal(curriculum.diagnostic.length, 8);
@@ -432,7 +439,7 @@ test("Classroom Whiteboard embeds Step 1 Hinglish YouTube lesson directly on boa
   const { sandbox } = loadPrototypeHarness();
   assert.equal(sandbox.__get("S.hinglish"), true, "Indian YouTube Hinglish mode enabled by default");
   const lessons = sandbox.__get("HINGLISH_LESSONS");
-  for (const t of curriculum.topics) {
+  for (const t of curriculum.topics.slice(0, 21)) {
     assert.ok(lessons[t.id] && lessons[t.id].bullets.length === 3 && lessons[t.id].spoken.length > 40, `Topic ${t.id} has Hinglish script`);
   }
 

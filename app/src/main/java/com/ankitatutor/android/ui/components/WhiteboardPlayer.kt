@@ -74,16 +74,15 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
-fun frameDisplayCaption(frame: AnimationFrame, hinglish: Boolean): String =
-    if (hinglish && frame.captionHi.isNotBlank()) frame.captionHi else frame.caption
+// Visible whiteboard text is ALWAYS 100% clean English (never typed in Hindi script!)
+fun frameDisplayCaption(frame: AnimationFrame, hinglish: Boolean): String = frame.caption
 
-fun frameDisplayNote(frame: AnimationFrame, hinglish: Boolean): String =
-    if (hinglish && frame.noteHi.isNotBlank()) frame.noteHi else frame.note
+fun frameDisplayNote(frame: AnimationFrame, hinglish: Boolean): String = frame.note
 
+// Spoken audio uses natural Indian-teacher Hindi/Hinglish when Voice: IN is ON, or clean English otherwise
 fun frameSpeechText(frame: AnimationFrame, hinglish: Boolean): String {
-    val cap = frameDisplayCaption(frame, hinglish)
-    val note = frameDisplayNote(frame, hinglish)
-    return if (note.isNotBlank()) "$cap $note" else cap
+    if (hinglish && frame.speechHi.isNotBlank()) return frame.speechHi
+    return if (frame.note.isNotBlank()) "${frame.caption}. ${frame.note}" else frame.caption
 }
 
 /**
@@ -636,6 +635,45 @@ private fun DrawScope.drawSketchDiagram(
                     rects.add(Rect(cx - w / 2f, childY, cx + w / 2f, childY + nodeH))
                     edges.add(0 to i)
                 }
+            }
+        }
+        "graph" -> {
+            // Grokking-style weighted network graph (nodes on clean ellipse/diamond with curved edges!)
+            val cx = size.width / 2f
+            val cy = padTop + usableH / 2f
+            val rx = (usableW * 0.36f).coerceAtLeast(60.dp.toPx())
+            val ry = (usableH * 0.36f).coerceAtLeast(42.dp.toPx())
+            val nodeW = min(92.dp.toPx(), usableW / 3.4f).coerceAtLeast(56.dp.toPx())
+            val nodeH = 42.dp.toPx()
+            for (i in items.indices) {
+                val angle = PI + (2.0 * PI * i / items.size.coerceAtLeast(1))
+                val x = cx + (rx * cos(angle)).toFloat()
+                val y = cy + (ry * sin(angle)).toFloat()
+                rects.add(Rect(x - nodeW / 2f, y - nodeH / 2f, x + nodeW / 2f, y + nodeH / 2f))
+            }
+            for (i in 0 until items.lastIndex) {
+                edges.add(i to (i + 1))
+                if (i + 2 < items.size) edges.add(i to (i + 2))
+            }
+        }
+        "grid" -> {
+            // Grokking-style 2D DP / Knapsack / Comparison table!
+            val cols = if (items.size <= 4) items.size else (items.size + 1) / 2
+            val rows = (items.size + cols - 1) / cols
+            val gap = 8.dp.toPx()
+            val cellW = ((usableW - gap * (cols - 1)) / cols).coerceIn(58.dp.toPx(), 132.dp.toPx())
+            val cellH = min(54.dp.toPx(), (usableH - gap * (rows - 1)) / rows).coerceAtLeast(38.dp.toPx())
+            val gridW = cols * cellW + (cols - 1) * gap
+            val gridH = rows * cellH + (rows - 1) * gap
+            val startX = (size.width - gridW) / 2f
+            val startY = padTop + ((usableH - gridH) / 2f).coerceAtLeast(0f)
+            for (i in items.indices) {
+                val r = i / cols
+                val c = i % cols
+                val l = startX + c * (cellW + gap)
+                val t = startY + r * (cellH + gap)
+                rects.add(Rect(l, t, l + cellW, t + cellH))
+                if (i > 0 && r == (i - 1) / cols) edges.add((i - 1) to i)
             }
         }
         "stack" -> {

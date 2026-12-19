@@ -136,6 +136,8 @@ data class PrepBoardUiState(
     val prepActive: Boolean = false,
     val prepDone: Int = 0,
     val prepTotal: Int = 0,
+    val prepStatusLabel: String = "",
+    val preparedTopicIds: Set<String> = emptySet(),
     val ttsCacheCount: Int = 0,
     val practiceSub: PracticeSubTab = PracticeSubTab.SCAN,
     val paperScan: PaperScanUiState = PaperScanUiState(),
@@ -199,6 +201,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
             val keys = withContext(Dispatchers.IO) { runCatching { keyStore.load() }.getOrDefault(AiKeyConfig()) }
             val syncState = withContext(Dispatchers.IO) { runCatching { driveSync.loadState() }.getOrDefault(CloudSyncState()) }
             val cacheCount = withContext(Dispatchers.IO) { aiClient.ttsCacheCount() }
+            val preparedIds = runCatching { repository.listPreparedLessonIds() }.getOrDefault(emptySet())
             val dsaQs = curriculum.allDays
                 .flatMap { it.dsa }
                 .distinct()
@@ -227,6 +230,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                     flashOrder = curriculum.flashcards.map { f -> f.id },
                     allDsaQuestions = dsaQs,
                     ttsCacheCount = cacheCount,
+                    preparedTopicIds = preparedIds,
                     cloudSync = syncState,
                     paperScan = it.paperScan.copy(question = defaultPaperQ),
                 )
@@ -658,8 +662,90 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         stopLiveCode()
         val topics = _ui.value.curriculum.topics
         if (topics.isEmpty()) return
-        val topic = _ui.value.curriculum.topicById(topicId)
-        _ui.update { it.copy(tab = MainTab.LEARN, openDayId = null, teacher = TeacherSessionState(topic = topic)) }
+        val baseTopic = _ui.value.curriculum.topicById(topicId)
+        _ui.update { it.copy(tab = MainTab.LEARN, openDayId = null, teacher = TeacherSessionState(topic = baseTopic)) }
+        // Automatically load any previously prepared deep Grokking/Erickson masterclass from disk!
+        viewModelScope.launch {
+            val cachedDeep = repository.loadPreparedLesson(topicId)
+            if (cachedDeep != null) {
+                _ui.update { st ->
+                    val cur = st.teacher
+                    if (cur != null && cur.topic.id == topicId) st.copy(teacher = cur.copy(topic = cachedDeep)) else st
+                }
+            }
+        }
+    }
+
+    /**
+     * Core Lesson Preparation Engine:
+     * Phase 1 — Authors a deep Grokking/Erickson story-first Masterclass (saved permanently on disk).
+     * Phase 2 — Pre-caches deterministic slide audio to disk so the full class runs smoothly offline.
+     */
+    fun prepareDeepMasterclass(topic: TeacherTopic) {
+        if (_ui.value.prepActive) {
+            prepJob?.cancel()
+            _ui.update { it.copy(prepActive = false, prepStatusLabel = "") }
+            showToast("Stopped preparing lesson — progress saved.")
+            return
+        }
+        val cfg = _ui.value.keyConfig
+        if (!cfg.hasAnyKey) {
+            showToast("Add a free Gemini or Groq key first to prepare a deep Masterclass.")
+            toggleKeySettings(true)
+            return
+        }
+        val hinglish = _ui.value.progress.hinglish
+        _ui.update {
+            it.copy(
+                prepActive = true,
+                prepDone = 0,
+                prepTotal = topic.animation.frames.size + 2,
+                prepStatusLabel = "Authoring deep Grokking-style class...",
+            )
+        }
+        prepJob = viewModelScope.launch {
+            try {
+                val existing = repository.loadPreparedLesson(topic.id)
+                val finalTopic = if (existing != null) {
+                    existing
+                } else {
+                    val generated = aiClient.generateDeepMasterclass(cfg, topic).getOrElse { topic }
+                    repository.savePreparedLesson(generated)
+                    generated
+                }
+                _ui.update { st ->
+                    val cur = st.teacher
+                    st.copy(
+                        teacher = if (cur != null && cur.topic.id == finalTopic.id) cur.copy(topic = finalTopic) else cur,
+                        preparedTopicIds = st.preparedTopicIds + finalTopic.id,
+                        prepStatusLabel = "Pre-caching voice audio offline...",
+                    )
+                }
+                val slides = buildList {
+                    val intro = if (hinglish && finalTopic.useCaseSpeechHi.isNotBlank()) finalTopic.useCaseSpeechHi else finalTopic.useCaseEn
+                    if (intro.isNotBlank()) add(intro)
+                    finalTopic.animation.frames.forEach { fr ->
+                        add(
+                            if (hinglish && fr.speechHi.isNotBlank()) fr.speechHi
+                            else if (fr.note.isNotBlank()) "${fr.caption}. ${fr.note}" else fr.caption,
+                        )
+                    }
+                    add(finalTopic.step1.body)
+                }
+                if (cfg.geminiKey.isNotBlank()) {
+                    _ui.update { it.copy(prepDone = 0, prepTotal = slides.size) }
+                    withContext(Dispatchers.IO) {
+                        aiClient.preloadDeterministicSlides(cfg, slides, hinglish, paceDelayMs = 1500L) { d, t ->
+                            _ui.update { it.copy(prepDone = d, prepTotal = t) }
+                        }
+                    }
+                }
+                showToast("Masterclass ready offline! Tap Play to begin.")
+            } finally {
+                val cnt = withContext(Dispatchers.IO) { aiClient.ttsCacheCount() }
+                _ui.update { it.copy(prepActive = false, prepStatusLabel = "", ttsCacheCount = cnt) }
+            }
+        }
     }
 
     fun startTeacherForDay(dayId: Int) {
@@ -1035,19 +1121,12 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun hintsForQuestion(question: String): List<String> {
         val g = AdaptiveEngine.guideFor(_ui.value.curriculum, question)
-        return if (_ui.value.progress.hinglish) {
-            listOf(
-                "Dekhiye, \"$question\" mein pehle constraints aur brute force complexity clear bataiye. Phir dekhiye repeated work kahan ho raha hai — wahin se ${g.pattern} pattern niklega.",
-                "Pattern hint: ${g.pattern}. Core idea samajhiye — ${g.approach}",
-                "Clean Java likhiye aur target complexity ${g.complexity} verify kijiye. Empty, single, aur duplicate edge cases par dry-run zaroor kijiye.",
-            )
-        } else {
-            listOf(
-                "For \"$question\", clarify constraints and state the brute-force complexity first. Then identify repeated work — that points directly to ${g.pattern}.",
-                "Pattern hint: ${g.pattern}. Core idea — ${g.approach}",
-                "Write idiomatic Java, verify the target complexity (${g.complexity}), and dry-run empty, single-element, and duplicate edge cases.",
-            )
-        }
+        // Visible hints are ALWAYS clean English (never typed Hindi script)
+        return listOf(
+            "Start by clarifying input constraints and stating the brute-force complexity for \"$question\". Spot where repeated work happens — that points to ${g.pattern}.",
+            "Pattern: ${g.pattern}. Core idea: ${g.approach}",
+            "Write clean, idiomatic Java, verify the target complexity (${g.complexity}), and dry-run empty, single-element, and duplicate edge cases.",
+        )
     }
 
     fun nextHintForDsa(question: String) {
@@ -1394,12 +1473,10 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
             val (passed, feedback) = res.getOrElse {
                 val lower = answer.lowercase()
                 val ok = Regex("o\\s*\\(|\\bo\\s+n\\b|\\boh\\s+of\\b|big\\s*o|order\\s+of|linear|constant|log|n\\s*square|n2").containsMatchIn(lower)
-                val fb = if (hinglish) {
-                    if (ok) "बहुत बढ़िया! आपने complexity clear explain की — target है Time ${review.timeComplexity}, Space ${review.spaceComplexity}।"
-                    else "चलिए note कर लीजिए: इस solution की expected complexity Time ${review.timeComplexity} और Space ${review.spaceComplexity} है।"
+                val fb = if (ok) {
+                    "Well done! You explained the complexity clearly — target is Time ${review.timeComplexity} and Space ${review.spaceComplexity}."
                 } else {
-                    if (ok) "Well done! You explained the complexity clearly — target is Time ${review.timeComplexity} and Space ${review.spaceComplexity}."
-                    else "Good try — for this solution, the expected complexity is Time ${review.timeComplexity} and Space ${review.spaceComplexity}."
+                    "Good attempt — for this solution, the expected complexity is Time ${review.timeComplexity} and Space ${review.spaceComplexity}."
                 }
                 ok to fb
             }
@@ -1848,18 +1925,11 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun buildMissingComplexityPrompt(missingTime: Boolean, missingSpace: Boolean, hinglish: Boolean): String {
-        return if (hinglish) {
-            when {
-                missingTime && missingSpace -> "Ek chhota sa check: aapne page par Time Complexity aur Space Complexity nahi likhi. Kya aap bol kar bata sakte hain is code ki Time aur Space complexity kya hogi?"
-                missingTime -> "Aapne Space Complexity likh di hai, par Time Complexity page par miss ho gayi. Kya aap bol kar bata sakte hain is code ki Time Complexity kya hai?"
-                else -> "Aapne Time Complexity likh di hai, par Space Complexity page par miss ho gayi. Kya aap bol kar bata sakte hain is code ki Space Complexity kya hai?"
-            }
-        } else {
-            when {
-                missingTime && missingSpace -> "Quick check: I did not see Time Complexity or Space Complexity written on the page. Could you tell me aloud what the Time and Space complexity of your solution is?"
-                missingTime -> "You wrote Space Complexity, but Time Complexity is missing from the page. Could you state the Time Complexity aloud?"
-                else -> "You wrote Time Complexity, but Space Complexity is missing from the page. Could you state the Space Complexity aloud?"
-            }
+        // Always clean English on screen!
+        return when {
+            missingTime && missingSpace -> "Quick check: Time Complexity and Space Complexity were not written on the page. Could you tell me aloud what the Time and Space complexity of your solution is?"
+            missingTime -> "You wrote Space Complexity, but Time Complexity is missing from the page. Could you state the Time Complexity aloud?"
+            else -> "You wrote Time Complexity, but Space Complexity is missing from the page. Could you state the Space Complexity aloud?"
         }
     }
 

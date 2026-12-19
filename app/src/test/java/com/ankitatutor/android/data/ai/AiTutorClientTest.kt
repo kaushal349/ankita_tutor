@@ -51,7 +51,7 @@ class AiTutorClientTest {
         )
 
         assertTrue(result.isSuccess)
-        assertEquals("Groq", result.getOrThrow().provider)
+        assertTrue(result.getOrThrow().provider.startsWith("Groq"))
         assertTrue(result.getOrThrow().text.contains("webhook ordering"))
     }
 
@@ -181,5 +181,18 @@ class AiTutorClientTest {
         val (passed, feedback) = result.getOrThrow()
         assertTrue(passed)
         assertTrue(feedback.contains("Single pass"))
+    }
+
+    @Test
+    fun `normalizeForSpeech cleanly converts Big-O and powers of 10`() {
+        val spoken = AiTutorClient.normalizeForSpeech(
+            "When n <= 10^9 or n = 10⁹, O(log n) and O((V + E) log V) beat O(n²) and O(2^n) with dist = ∞.",
+        )
+        assertTrue(spoken.contains("10 to the power 9"))
+        assertTrue(spoken.contains("Big O of log n"))
+        assertTrue(spoken.contains("Big O of V plus E times log V"))
+        assertTrue(spoken.contains("Big O of n squared"))
+        assertTrue(spoken.contains("Big O of 2 to the power n"))
+        assertTrue(spoken.contains("infinity"))
     }
 }

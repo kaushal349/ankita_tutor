@@ -92,6 +92,29 @@ class TutorRepository(private val context: Context) {
         AdaptiveEngine.mergeProgress(local, remote)
     }
 
+    private fun preparedLessonDir(): File = File(context.filesDir, "prepboard_lessons").apply { mkdirs() }
+
+    suspend fun loadPreparedLesson(topicId: String): com.ankitatutor.android.data.model.TeacherTopic? =
+        withContext(Dispatchers.IO) {
+            val file = File(preparedLessonDir(), "${topicId.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.json")
+            if (!file.exists()) return@withContext null
+            runCatching { json.decodeFromString<com.ankitatutor.android.data.model.TeacherTopic>(file.readText()) }.getOrNull()
+        }
+
+    suspend fun savePreparedLesson(topic: com.ankitatutor.android.data.model.TeacherTopic) =
+        withContext(Dispatchers.IO) {
+            val file = File(preparedLessonDir(), "${topic.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.json")
+            file.writeText(json.encodeToString(topic))
+        }
+
+    suspend fun listPreparedLessonIds(): Set<String> = withContext(Dispatchers.IO) {
+        preparedLessonDir().listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".json") }
+            ?.map { it.name.removeSuffix(".json") }
+            ?.toSet()
+            ?: emptySet()
+    }
+
     companion object {
         private const val CURRICULUM_ASSET = "curriculum.json"
         private const val PROGRESS_FILE_NAME = "ankita_tutor_progress.json"

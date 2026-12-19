@@ -139,6 +139,7 @@ data class TeacherTopic(
     val useCaseEn: String = "",
     val useCaseHi: String = "",
     val linkedDsa: List<String> = emptyList(),
+    val useCaseSpeechHi: String = "",
 )
 
 @Serializable
@@ -166,6 +167,7 @@ data class AnimationFrame(
     val note: String = "",
     val captionHi: String = "",
     val noteHi: String = "",
+    val speechHi: String = "",
 ) {
     fun pointerMap(): Map<Int, String> {
         if (pointers.isBlank()) return emptyMap()

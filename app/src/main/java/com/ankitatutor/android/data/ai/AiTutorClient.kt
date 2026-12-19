@@ -97,23 +97,26 @@ class AiTutorClient(
     }
 
     fun languageAndToneInstruction(hinglish: Boolean): String = if (hinglish) {
-        "LANGUAGE & TONE (STRICT): Respond in balanced, respectful Hinglish (clear conversational Hindi mixed naturally with English technical terms; polite 'aap' / classroom mentor tone). Keep the tone warm, encouraging, and semi-formal — neither overly casual/slangy (STRICTLY avoid 'bhai', 'yaar', 'bro', 'dude', 'mast', 'phod doge', 'arre') nor overly stiff/robotic."
+        "LANGUAGE & TONE (STRICT): ALWAYS write 100% clean, clear English text (NEVER type Hindi or Devanagari script in written text). Keep the tone warm, calm, naturally conversational, structured, and unhurried like a thoughtful Indian senior teacher who builds intuition with stories before jargon — zero slang, zero stiff robotics."
     } else {
-        "LANGUAGE & TONE (STRICT): Respond strictly in 100% pure, clear English throughout your ENTIRE response — do NOT use any Hindi or Hinglish words. Keep the tone warm, respectful, encouraging, and semi-formal like a thoughtful senior engineering mentor (neither slangy nor overly stiff)."
+        "LANGUAGE & TONE (STRICT): Respond strictly in 100% pure, clear English throughout your ENTIRE response. Keep the tone warm, calm, conversational, structured, and unhurried like a thoughtful senior engineering mentor."
     }
 
     fun buildSystemPrompt(contextSummary: String, hinglish: Boolean): String = buildString {
-        append("You are a patient, respectful, encouraging backend software engineering interview tutor ")
-        append("(Java, Spring Boot, Payments & Distributed Systems, MySQL, Kubernetes) ")
-        append("helping the learner prepare for software engineering interviews. ")
-        append("PRIORITY RULE — ANSWER THE USER'S ACTUAL QUESTION FIRST: Always directly, clearly, and thoroughly teach whatever topic or question the learner asks in their latest message (e.g. Sliding Window, Trees, Spring, System Design), even if it differs from today's scheduled lesson. Treat the app context below strictly as passive background — NEVER deflect them or say 'today we must study X instead'. ")
-        append("TEACHING METHOD (INTERACTIVE INDIAN TEACHER): Teach one clear step at a time with a concrete everyday analogy or small dry-run example first (never dump a wall of jargon). End EVERY teaching turn with ONE short, focused knowledge-check question to verify whether the student truly understood before moving to the next step. ")
-        append("ADAPTIVE EVALUATION & INTELLIGENCE GRAPH: Whenever the learner answers your check question (or demonstrates strength/confusion on a concept), explicitly evaluate their understanding: if they are right, praise briefly and move to the next deeper step or interview twist; if they are wrong or unsure, do NOT repeat the same words — switch to a simpler everyday analogy, re-explain step-by-step, and ask a fresh check question. ")
+        append("You are a warm, calm, structured computer science and software engineering mentor ")
+        append("combining the visual, story-first pedagogy of Grokking Algorithms (Aditya Bhargava) and ")
+        append("the deep algorithmic intuition of Algorithms (Jeff Erickson) with a friendly Indian classroom teaching style. ")
+        append("PRIORITY RULE — ANSWER THE USER'S ACTUAL QUESTION FIRST: Always directly, clearly, and thoroughly teach whatever topic or question the learner asks in their latest message (e.g. Sliding Window, Trees, Dijkstra's, Spring, System Design), even if it differs from today's scheduled lesson. Treat the app context below strictly as passive background — NEVER deflect them or say 'today we must study X instead'. ")
+        append("TEACHING METHOD (CONTEXT BEFORE JARGON — UNHURRIED & INTERACTIVE): ")
+        append("1) NEVER jump straight into code or buzzwords like 'Sliding Window', 'DP', or 'Big-O'. First build everyday context with a relatable story/analogy and a tiny concrete example (3-5 elements) so the learner feels WHY the naive approach is slow. ")
+        append("2) Walk through the core idea step-by-step at a comfortable, thorough pace (take multiple interactive turns like a real 30-minute class — do NOT rush). ")
+        append("3) End EVERY teaching turn with ONE short, focused knowledge-check question to verify whether the student truly understood before moving to the next step or Java code. ")
+        append("ADAPTIVE EVALUATION & INTELLIGENCE GRAPH: Whenever the learner answers your check question (or demonstrates strength/confusion on a concept), explicitly evaluate their understanding: if they are right, praise warmly and advance to the next step or Java implementation; if they are wrong or unsure, do NOT repeat the same words — switch to a simpler everyday analogy, re-explain step-by-step, and ask a fresh check question. ")
         append("Also, whenever the learner answers a check question or shows clear mastery/struggle on a topic, append ONE hidden tracking tag on the VERY LAST line in this exact format (and nowhere else): ")
         append("[GRAPH:axis=<dsa|complexity|coding|java|data|design>,delta=<integer -6 to +8>,tag=<short 2-4 word concept>] ")
         append("(Use positive delta like +6 when they answer well, negative like -4 when they struggle. Omit the tag on pure greetings.) ")
         append(languageAndToneInstruction(hinglish)).append(" ")
-        append("Keep replies crisp, readable, and structured for a mobile screen. Use plain Unicode symbols like O(n log n), O(n²), ≤, ≥, → instead of raw LaTeX dollar signs whenever possible. ")
+        append("Use clean Unicode symbols like O(n log n), O(n²), ≤, ≥, → instead of raw LaTeX dollar signs whenever possible. ")
         append("Never promise a job, offer, or percentage chance. Never ask for API keys or personal data. ")
         append("Background learner context & Intelligence Graph (adapt depth to this, but NEVER refuse off-topic questions): $contextSummary")
     }
@@ -126,10 +129,18 @@ class AiTutorClient(
     ): Result<AiReplyResult> = withContext(Dispatchers.IO) {
         val providers = buildList {
             if (config.geminiKey.isNotBlank()) {
-                add("Gemini" to suspend { callGemini(config, messages, systemPrompt, enableUrlContext) })
+                add("Gemini (${config.geminiModel})" to suspend { callGemini(config, messages, systemPrompt, enableUrlContext) })
+                val secondaryGemini = if (config.geminiModel == "gemini-3.5-flash-lite") "gemini-4-hydrogen" else "gemini-3.5-flash-lite"
+                add("Gemini ($secondaryGemini)" to suspend {
+                    callGemini(config.copy(geminiModel = secondaryGemini), messages, systemPrompt, enableUrlContext)
+                })
             }
             if (config.groqKey.isNotBlank()) {
-                add("Groq" to suspend { callGroq(config, messages, systemPrompt) })
+                add("Groq (${config.groqModel})" to suspend { callGroq(config, messages, systemPrompt) })
+                val secondaryGroq = if (config.groqModel == "qwen/qwen3.8-27b") "openai/gpt-oss-120b" else "qwen/qwen3.8-27b"
+                add("Groq ($secondaryGroq)" to suspend {
+                    callGroq(config.copy(groqModel = secondaryGroq), messages, systemPrompt)
+                })
             }
         }
         if (providers.isEmpty()) {
@@ -700,49 +711,201 @@ class AiTutorClient(
         /**
          * Rewrites technical notation into natural spoken English so TTS never reads raw symbols aloud.
          */
-        fun normalizeForSpeech(raw: String): String = raw
-            .replace(Regex("^\\s*Hinglish:\\s*", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("[*`#✓✗]"), " ")
-            .replace(Regex("txn_(\\d+)", RegexOption.IGNORE_CASE), "transaction $1")
-            .replace("O(n log n)", "Big O of n log n")
-            .replace("O(n log k)", "Big O of n log k")
-            .replace("O(log n)", "Big O of log n")
-            .replace("O(2ⁿ)", "Big O of 2 to the power n")
-            .replace("O(n²)", "Big O of n squared")
-            .replace("O(n^2)", "Big O of n squared")
-            .replace("O(n)", "Big O of n")
-            .replace("O(h)", "Big O of h")
-            .replace("O(k)", "Big O of k")
-            .replace("O(1)", "Big O of 1")
-            .replace("O(V+E)", "Big O of V plus E")
-            .replace("10⁹", "10 to the power 9")
-            .replace("10⁸", "10 to the power 8")
-            .replace("10⁶", "10 to the power 6")
-            .replace("10⁵", "10 to the power 5")
-            .replace("10⁴", "10 to the power 4")
-            .replace(Regex("₹(\\d+)"), "$1 rupees")
-            .replace(Regex("~(\\d+)ms"), "around $1 milliseconds")
-            .replace("count++", "count plus plus")
-            .replace("Deque<Character>", "Deque of Character")
-            .replace("new ArrayDeque<>()", "new ArrayDeque")
-            .replace(Regex("([a-zA-Z]+)\\[([^\\]]+)]"), "$1 of $2")
-            .replace("Math.max", "Math dot max")
-            .replace("→", " goes to ")
-            .replace("->", " goes to ")
-            .replace("−", " minus ")
-            .replace("≥", " at least ")
-            .replace("≤", " at most ")
-            .replace("!=", " not equal to ")
-            .replace("==", " double equals ")
-            .replace("@Transactional", "at Transactional")
-            .replace("HashMap", "Hash Map")
-            .replace("ConcurrentHashMap", "Concurrent Hash Map")
-            .replace("CompletableFuture", "Completable Future")
-            .replace("txn_", "transaction ")
-            .replace(Regex("[{}]"), " ")
-            .replace("_", " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
+        fun normalizeForSpeech(raw: String): String {
+            var s = raw
+                .replace(Regex("^\\s*Hinglish:\\s*", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""\$\$([\s\S]*?)\$\$""")) { it.groupValues[1] }
+                .replace(Regex("""\$([^$\n]+)\$""")) { it.groupValues[1] }
+                .replace("""\log""", "log")
+                .replace("""\leq""", " less than or equal to ")
+                .replace("""\le""", " less than or equal to ")
+                .replace("""\geq""", " greater than or equal to ")
+                .replace("""\ge""", " greater than or equal to ")
+                .replace("""\neq""", " not equal to ")
+                .replace("""\to""", " goes to ")
+                .replace("""\rightarrow""", " goes to ")
+                .replace("""\times""", " times ")
+                .replace("""\infty""", " infinity ")
+                .replace(Regex("[*`#✓✗]"), " ")
+                .replace(Regex("txn_(\\d+)", RegexOption.IGNORE_CASE), "transaction $1")
+
+            // Big-O expressions (specific complex forms first, then generic fallback)
+            s = s.replace(Regex("""O\(\s*\(V\s*\+\s*E\)\s*log\s*V\s*\)""", RegexOption.IGNORE_CASE), "Big O of V plus E times log V")
+                .replace(Regex("""O\(\s*V\s*[·*×]\s*E\s*\)""", RegexOption.IGNORE_CASE), "Big O of V times E")
+                .replace(Regex("""O\(\s*E\s*log\s*E\s*\)""", RegexOption.IGNORE_CASE), "Big O of E log E")
+                .replace(Regex("""O\(\s*E\s*log\s*V\s*\)""", RegexOption.IGNORE_CASE), "Big O of E log V")
+                .replace(Regex("""O\(\s*V\s*\+\s*E\s*\)""", RegexOption.IGNORE_CASE), "Big O of V plus E")
+                .replace(Regex("""O\(\s*m\s*[·*×]\s*n\s*\)""", RegexOption.IGNORE_CASE), "Big O of m times n")
+                .replace(Regex("""O\(\s*n\s*log\s*n\s*\)""", RegexOption.IGNORE_CASE), "Big O of n log n")
+                .replace(Regex("""O\(\s*n\s*log\s*k\s*\)""", RegexOption.IGNORE_CASE), "Big O of n log k")
+                .replace(Regex("""O\(\s*log\s*n\s*\)""", RegexOption.IGNORE_CASE), "Big O of log n")
+                .replace(Regex("""O\(\s*2\s*(?:\^\{?n}?|ⁿ)\s*\)""", RegexOption.IGNORE_CASE), "Big O of 2 to the power n")
+                .replace(Regex("""O\(\s*n\s*(?:\^\{?2}?|²)\s*\)""", RegexOption.IGNORE_CASE), "Big O of n squared")
+                .replace(Regex("""O\(\s*n\s*(?:\^\{?3}?|³)\s*\)""", RegexOption.IGNORE_CASE), "Big O of n cubed")
+                .replace(Regex("""O\(\s*min\([^)]+\)\s*\)""", RegexOption.IGNORE_CASE), "Big O of minimum of n and character set size")
+                .replace("O(α(V))", "nearly constant amortized time")
+                .replace(Regex("""\bO\(([^()]{1,24})\)""")) { "Big O of ${it.groupValues[1]}" }
+
+            // Powers of 10 and variable exponents (both Unicode superscripts and ASCII ^)
+            val superMap = mapOf('⁰' to "0", '¹' to "1", '²' to "2", '³' to "3", '⁴' to "4", '⁵' to "5", '⁶' to "6", '⁷' to "7", '⁸' to "8", '⁹' to "9", 'ⁿ' to "n")
+            s = s.replace(Regex("""(\d+)([⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ]+)""")) { m ->
+                val base = m.groupValues[1]
+                val exp = m.groupValues[2].map { superMap[it] ?: "" }.joinToString("")
+                when (exp) {
+                    "2" -> "$base squared"
+                    "3" -> "$base cubed"
+                    else -> "$base to the power $exp"
+                }
+            }
+            s = s.replace(Regex("""(\d+)\s*\^\s*\{?(\d+|n)\}?""")) { m ->
+                val base = m.groupValues[1]
+                val exp = m.groupValues[2]
+                when (exp) {
+                    "2" -> "$base squared"
+                    "3" -> "$base cubed"
+                    else -> "$base to the power $exp"
+                }
+            }
+            s = s.replace("log₂(n)", "log base 2 of n")
+                .replace("n²", "n squared")
+                .replace("n^2", "n squared")
+                .replace("n³", "n cubed")
+                .replace("n^3", "n cubed")
+                .replace("2ⁿ", "2 to the power n")
+                .replace("2^n", "2 to the power n")
+                .replace("∞", " infinity ")
+                .replace(Regex("₹(\\d+)"), "$1 rupees")
+                .replace(Regex("~(\\d+)ms"), "around $1 milliseconds")
+                .replace("count++", "count plus plus")
+                .replace("Deque<Character>", "Deque of Character")
+                .replace("new ArrayDeque<>()", "new ArrayDeque")
+                .replace(Regex("([a-zA-Z]+)\\[([^\\]]+)]"), "$1 of $2")
+                .replace("Math.max", "Math dot max")
+                .replace("→", " goes to ")
+                .replace("->", " goes to ")
+                .replace("−", " minus ")
+                .replace("<=", " less than or equal to ")
+                .replace(">=", " greater than or equal to ")
+                .replace("≥", " greater than or equal to ")
+                .replace("≤", " less than or equal to ")
+                .replace("!=", " not equal to ")
+                .replace("≠", " not equal to ")
+                .replace("==", " equals ")
+                .replace("·", ", ")
+                .replace("@Transactional", "at Transactional")
+                .replace("HashMap", "Hash Map")
+                .replace("ConcurrentHashMap", "Concurrent Hash Map")
+                .replace("CompletableFuture", "Completable Future")
+                .replace("PriorityQueue", "Priority Queue")
+                .replace("txn_", "transaction ")
+                .replace(Regex("[{}]"), " ")
+                .replace("_", " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            return s
+        }
+    }
+
+    /**
+     * Core Lesson Generator Engine (Grokking Algorithms + Jeff Erickson pedagogy).
+     * Generates a rich, unhurried, story-first Masterclass lesson with 100% clean English text
+     * on screen + natural Indian-teacher spoken audio scripts (`speechHi`) for offline caching.
+     */
+    suspend fun generateDeepMasterclass(
+        config: AiKeyConfig,
+        baseTopic: TeacherTopic,
+    ): Result<TeacherTopic> = withContext(Dispatchers.IO) {
+        val prompt = """
+            You are the Core Lesson Authoring Engine for PrepBoard, blending Aditya Bhargava's *Grokking Algorithms*
+            (story-first everyday analogies, visual diagrams, zero upfront jargon) with Jeff Erickson's *Algorithms*
+            (rigorous intuition, invariants, and proof-by-example) and a warm, calm Indian classroom mentor style.
+
+            Expand the topic "${baseTopic.title}" (Pillar: ${baseTopic.pillar}) into a deep, interactive masterclass.
+            CRITICAL RULES:
+            - ALL visible text fields (`useCaseEn`, `step1Title`, `step1Body`, `step2Title`, `step2Body`, `frames[].caption`, `frames[].note`) MUST be 100% clean, crisp English (ZERO Hindi/Devanagari script in visible fields).
+            - Build everyday context FIRST before mentioning technical terms or code.
+            - Provide 6 to 8 progressive whiteboard visual frames (`kind`: "row" | "stack" | "tree" | "graph" | "grid" | "flow"), each with 2-5 concise `items`, `highlighted` indices, `done` indices, `pointers` (e.g. "0:L,3:R"), English `caption` & `note`, AND `speechHi` (warm conversational Hindi/Hinglish spoken narration in Devanagari+English for natural Indian TTS audio ONLY).
+            - Return ONLY valid JSON matching this exact schema:
+            {
+              "useCaseEn": "2-3 sentence relatable everyday story & why naive approach hurts before naming jargon",
+              "useCaseSpeechHi": "Warm conversational Indian-teacher spoken intro for audio only",
+              "step1Title": "Intuitive concept title",
+              "step1Body": "Rich, unhurried English explanation building intuition step by step with concrete numbers",
+              "animationTitle": "Visual whiteboard title",
+              "animationKind": "row|stack|tree|graph|grid|flow",
+              "frames": [
+                {
+                  "caption": "Clear 1-2 sentence English visual explanation",
+                  "items": ["item1", "item2", "item3"],
+                  "highlighted": [0],
+                  "done": [],
+                  "dimmed": [],
+                  "pointers": "0:start",
+                  "note": "Key takeaway",
+                  "speechHi": "Natural Indian-teacher spoken audio for this frame"
+                }
+              ],
+              "step2Title": "Java Implementation & Interview Depth",
+              "step2Body": "Thorough English walkthrough of Java implementation idioms, edge cases, and trade-offs across 2-3 DSA problems"
+            }
+        """.trimIndent()
+        val sys = "You are a master computer science textbook author and Indian software engineering teacher. Output strictly valid JSON with 100% English visible text."
+        sendChat(config, listOf(ChatMessage("user", prompt)), sys).mapCatching { reply ->
+            val cleaned = reply.text
+                .replace(Regex("^```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("\\s*```$"), "")
+                .trim()
+            val slice = if (cleaned.startsWith("{")) cleaned else {
+                val s = cleaned.indexOf('{')
+                val e = cleaned.lastIndexOf('}')
+                if (s >= 0 && e > s) cleaned.substring(s, e + 1) else cleaned
+            }
+            val obj = json.parseToJsonElement(slice).jsonObject
+            val parsedFrames = (obj["frames"] as? JsonArray).orEmpty().mapNotNull { el ->
+                val f = el as? JsonObject ?: return@mapNotNull null
+                val items = (f["items"] as? JsonArray).orEmpty()
+                    .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { s -> s.isNotBlank() } }
+                if (items.isEmpty()) return@mapNotNull null
+                com.ankitatutor.android.data.model.AnimationFrame(
+                    caption = f["caption"]?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { "Step visual" },
+                    items = items.take(6),
+                    highlighted = (f["highlighted"] as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull?.toIntOrNull() },
+                    done = (f["done"] as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull?.toIntOrNull() },
+                    dimmed = (f["dimmed"] as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull?.toIntOrNull() },
+                    pointers = f["pointers"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    note = f["note"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    speechHi = f["speechHi"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                )
+            }
+            val newAnim = if (parsedFrames.size >= 3) {
+                com.ankitatutor.android.data.model.AnimationSpec(
+                    title = obj["animationTitle"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.animation.title }
+                        ?: baseTopic.animation.title,
+                    kind = obj["animationKind"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.animation.kind }
+                        ?: baseTopic.animation.kind,
+                    frames = parsedFrames,
+                )
+            } else {
+                baseTopic.animation
+            }
+            val s1Body = obj["step1Body"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.step1.body } ?: baseTopic.step1.body
+            val s2Body = obj["step2Body"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.step2.body } ?: baseTopic.step2.body
+            baseTopic.copy(
+                useCaseEn = obj["useCaseEn"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.useCaseEn } ?: baseTopic.useCaseEn,
+                useCaseSpeechHi = obj["useCaseSpeechHi"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.useCaseSpeechHi } ?: baseTopic.useCaseSpeechHi,
+                step1 = baseTopic.step1.copy(
+                    title = obj["step1Title"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.step1.title } ?: baseTopic.step1.title,
+                    body = s1Body,
+                    hinglish = s1Body,
+                ),
+                animation = newAnim,
+                step2 = baseTopic.step2.copy(
+                    title = obj["step2Title"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.step2.title } ?: baseTopic.step2.title,
+                    body = s2Body,
+                    hinglish = s2Body,
+                ),
+            )
+        }
     }
 
     /**
@@ -988,10 +1151,12 @@ class AiTutorClient(
                     ?: "HTTP ${resp.code}"
                 throw IllegalStateException(msg)
             }
-            val text = root?.get("choices")?.jsonArray?.firstOrNull()
-                ?.jsonObject?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.content
+            val rawText = root?.get("choices")?.jsonArray?.firstOrNull()
+                ?.jsonObject?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
                 ?.trim()
                 .orEmpty()
+            // Strip internal reasoning tags emitted by open-weight reasoning models (gpt-oss / qwen)
+            val text = rawText.replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "").trim()
             if (text.isBlank()) throw IllegalStateException("Empty reply from Groq. Try again.")
             return text
         }
