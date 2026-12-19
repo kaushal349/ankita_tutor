@@ -38,6 +38,9 @@ class AiTutorClientTest {
         geminiServer.enqueue(
             MockResponse().setResponseCode(429).setBody("""{"error":{"message":"Quota exceeded"}}"""),
         )
+        geminiServer.enqueue(
+            MockResponse().setResponseCode(429).setBody("""{"error":{"message":"Quota exceeded"}}"""),
+        )
         groqServer.enqueue(
             MockResponse().setResponseCode(200).setBody(
                 """{"choices":[{"message":{"content":"Great idempotency answer! Now what about webhook ordering?"}}]}""",
