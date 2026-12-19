@@ -375,4 +375,55 @@ class AiTutorClientTest {
         assertTrue(audit.rewardScore <= 78) // Hard semantic gate caps score <= 78 when crucial precondition is missing!
         assertEquals(1, audit.missingCrucialConcepts.size)
     }
+
+    @Test
+    fun `normalizeForSpeech generically handles Unicode digits, arbitrary powers, and code operators`() {
+        val spoken = AiTutorClient.normalizeForSpeech(
+            "For n = १०^१२ or 2^k and n^4, O(V * E) with a != b && c >= d => i++ and j--.",
+        )
+        assertTrue(spoken.contains("10 to the power 12"))
+        assertTrue(spoken.contains("2 to the power k"))
+        assertTrue(spoken.contains("n to the power 4"))
+        assertTrue(spoken.contains("Big O of V times E"))
+        assertTrue(spoken.contains("not equal to"))
+        assertTrue(spoken.contains(" and "))
+        assertTrue(spoken.contains("greater than or equal to"))
+        assertTrue(spoken.contains("implies"))
+        assertTrue(spoken.contains("i plus plus"))
+        assertTrue(spoken.contains("j minus minus"))
+    }
+
+    @Test
+    fun `simulateStudentAndRefineMasterclass rejects off-topic drift via topicFocusScore gate`() = runTest {
+        geminiServer.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"candidates":[{"content":{"parts":[{"text":"{\"beginnerScore\":92,\"interviewerScore\":90,\"semanticConfidence\":91,\"topicFocusScore\":65,\"rewardScore\":88,\"missingCrucialConcepts\":[],\"offTopicDriftIssues\":[\"Frames 5-8 drifted into teaching full Binary Search implementation instead of staying focused on Big-O\"],\"redraftDirective\":\"Keep O(log n) Binary Search example to 1 sentence with sorted precondition and focus on Big-O growth analysis.\",\"fixesApplied\":[\"Flagged off-topic Binary Search tangent\"],\"improvedUseCaseEn\":\"Big-O measures growth rate.\",\"improvedAltBody\":\"Compare counting steps as input doubles.\",\"improvedSimple\":\"Big-O tracks worst-case growth as n scales.\",\"improvedTypedAltExample\":\"10 vs 1,000,000 items.\"}"}]}}]}""",
+            ),
+        )
+        val dummyAnim = com.ankitatutor.android.data.model.AnimationSpec(
+            title = "Anim",
+            kind = "row",
+            frames = listOf(com.ankitatutor.android.data.model.AnimationFrame("Cap", listOf("1", "2", "3"))),
+        )
+        val dummyMcq = com.ankitatutor.android.data.model.McqItem("Q", listOf("A", "B"), 0, "E")
+        val draft = com.ankitatutor.android.data.model.TeacherTopic(
+            id = "bigo",
+            title = "Big-O",
+            pillar = "DSA",
+            day = 1,
+            goal = "Complexity",
+            step1 = com.ankitatutor.android.data.model.LessonStep("S1", "B1"),
+            animation = dummyAnim,
+            check = com.ankitatutor.android.data.model.CrossQuestionSpec("Q", listOf("A", "B"), 0, "E", "Alt", "B", dummyAnim, dummyMcq, "S", dummyMcq),
+            step2 = com.ankitatutor.android.data.model.LessonStep("S2", "B2"),
+            typed = com.ankitatutor.android.data.model.TypedExplainSpec("P", emptyList(), "M", "A", "R"),
+        )
+        val audit = client.simulateStudentAndRefineMasterclass(
+            config = AiKeyConfig(geminiKey = "gem_test"),
+            draftTopic = draft,
+        ).getOrThrow()
+        assertEquals(65, audit.topicFocusScore)
+        assertEquals(1, audit.offTopicDriftIssues.size)
+        assertTrue(audit.rewardScore <= 78) // Hard anti-drift gate caps score <= 78!
+    }
 }

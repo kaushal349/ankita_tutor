@@ -919,9 +919,19 @@ class AiTutorClient(
                 .replace(Regex("[*`#✓✗]"), " ")
                 .replace(Regex("txn_(\\d+)", RegexOption.IGNORE_CASE), "transaction $1")
 
-            // Powers of 10 and variable exponents (both Unicode superscripts and ASCII ^)
-            val superMap = mapOf('⁰' to "0", '¹' to "1", '²' to "2", '³' to "3", '⁴' to "4", '⁵' to "5", '⁶' to "6", '⁷' to "7", '⁸' to "8", '⁹' to "9", 'ⁿ' to "n")
-            s = s.replace(Regex("""(\d+)([⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ]+)""")) { m ->
+            // Generic Unicode digit normalization FIRST (Devanagari ०-९ or any script digits -> ASCII 0-9)
+            s = s.map { ch ->
+                if (ch !in '0'..'9' && Character.isDigit(ch)) {
+                    val v = Character.getNumericValue(ch)
+                    if (v in 0..9) ('0'.code + v).toChar() else ch
+                } else {
+                    ch
+                }
+            }.joinToString("")
+
+            // Powers of 10 and arbitrary variable/numeric exponents (both Unicode superscripts and ASCII ^)
+            val superMap = mapOf('⁰' to "0", '¹' to "1", '²' to "2", '³' to "3", '⁴' to "4", '⁵' to "5", '⁶' to "6", '⁷' to "7", '⁸' to "8", '⁹' to "9", 'ⁿ' to "n", 'ᵏ' to "k")
+            s = s.replace(Regex("""([A-Za-z0-9]+)([⁰¹²³⁴⁵⁶⁷⁸⁹ⁿᵏ]+)""")) { m ->
                 val base = m.groupValues[1]
                 val exp = m.groupValues[2].map { superMap[it] ?: "" }.joinToString("")
                 when (exp) {
@@ -930,7 +940,7 @@ class AiTutorClient(
                     else -> "$base to the power $exp"
                 }
             }
-            s = s.replace(Regex("""(\d+)\s*\^\s*\{?(\d+|n)\}?""")) { m ->
+            s = s.replace(Regex("""([A-Za-z0-9]+)\s*\^\s*\{?([A-Za-z0-9]+)\}?""")) { m ->
                 val base = m.groupValues[1]
                 val exp = m.groupValues[2]
                 when (exp) {
@@ -940,29 +950,20 @@ class AiTutorClient(
                 }
             }
             s = s.replace("log₂(n)", "log base 2 of n")
-                .replace("n²", "n squared")
-                .replace("n^2", "n squared")
-                .replace("n³", "n cubed")
-                .replace("n^3", "n cubed")
-                .replace("2ⁿ", "2 to the power n")
-                .replace("2^n", "2 to the power n")
                 .replace("∞", " infinity ")
                 .replace(Regex("₹(\\d+)"), "$1 rupees")
-                .map { ch ->
-                    // Generic Unicode digit normalization (Devanagari ०-९ or any script digits -> ASCII 0-9)
-                    if (ch !in '0'..'9' && Character.isDigit(ch)) {
-                        val v = Character.getNumericValue(ch)
-                        if (v in 0..9) ('0'.code + v).toChar() else ch
-                    } else {
-                        ch
-                    }
-                }.joinToString("")
                 .replace(Regex("~(\\d+)ms"), "around $1 milliseconds")
-                .replace("count++", "count plus plus")
+                .replace(Regex("([a-zA-Z]+)\\+\\+"), "$1 plus plus")
+                .replace(Regex("([a-zA-Z]+)--"), "$1 minus minus")
                 .replace("Deque<Character>", "Deque of Character")
                 .replace("new ArrayDeque<>()", "new ArrayDeque")
                 .replace(Regex("([a-zA-Z]+)\\[([^\\]]+)\\]"), "$1 of $2")
                 .replace("Math.max", "Math dot max")
+                .replace("Math.min", "Math dot min")
+                .replace("=>", " implies ")
+                .replace("⇒", " implies ")
+                .replace("&&", " and ")
+                .replace("||", " or ")
                 .replace("→", " goes to ")
                 .replace("->", " goes to ")
                 .replace("−", " minus ")
@@ -973,6 +974,7 @@ class AiTutorClient(
                 .replace("!=", " not equal to ")
                 .replace("≠", " not equal to ")
                 .replace("==", " equals ")
+                .replace("≈", " approximately ")
                 .replace("·", ", ")
                 .replace("@Transactional", "at Transactional")
                 .replace("HashMap", "Hash Map")
