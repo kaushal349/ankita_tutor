@@ -53,67 +53,68 @@ class VoiceCoachManager(private val context: Context) {
     private var onMicError: ((String) -> Unit)? = null
     private var onMicEnded: (() -> Unit)? = null
     private var onTtsDone: (() -> Unit)? = null
+    private var utteranceCounter = 0L
 
     init {
         tts = TextToSpeech(context.applicationContext) { status ->
-            ttsReady = status == TextToSpeech.SUCCESS
-            if (ttsReady) {
-                selectBestNeuralVoice(hinglishMode = true)
-                tts?.setSpeechRate(0.95f)
-                tts?.setPitch(1.02f)
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) = Unit
-                    override fun onDone(utteranceId: String?) {
-                        mainHandler.post {
-                            if (utteranceId == null || utteranceId != activeUtteranceId) return@post
-                            _state.value = _state.value.copy(isSpeaking = false)
-                            activeUtteranceId = null
-                            activeBaseId = null
-                            val cb = onTtsDone
-                            onTtsDone = null
-                            cb?.invoke()
+            mainHandler.post {
+                ttsReady = status == TextToSpeech.SUCCESS
+                if (ttsReady) {
+                    selectBestNeuralVoice(hinglishMode = true)
+                    tts?.setSpeechRate(0.95f)
+                    tts?.setPitch(1.02f)
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) = Unit
+                        override fun onDone(utteranceId: String?) {
+                            mainHandler.post {
+                                if (utteranceId == null || utteranceId != activeUtteranceId) return@post
+                                _state.value = _state.value.copy(isSpeaking = false)
+                                activeUtteranceId = null
+                                activeBaseId = null
+                                val cb = onTtsDone
+                                onTtsDone = null
+                                cb?.invoke()
+                            }
                         }
-                    }
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        mainHandler.post {
-                            val base = activeBaseId
-                            val matches = utteranceId == null || utteranceId == activeUtteranceId ||
-                                (base != null && utteranceId.startsWith("${base}_"))
-                            if (!matches) return@post
-                            _state.value = _state.value.copy(isSpeaking = false)
-                            activeUtteranceId = null
-                            activeBaseId = null
-                            val cb = onTtsDone
-                            onTtsDone = null
-                            cb?.invoke()
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) {
+                            mainHandler.post {
+                                val base = activeBaseId
+                                val matches = utteranceId == null || utteranceId == activeUtteranceId ||
+                                    (base != null && utteranceId.startsWith("${base}_"))
+                                if (!matches) return@post
+                                _state.value = _state.value.copy(isSpeaking = false)
+                                activeUtteranceId = null
+                                activeBaseId = null
+                                val cb = onTtsDone
+                                onTtsDone = null
+                                cb?.invoke()
+                            }
                         }
-                    }
-                    override fun onError(utteranceId: String?, errorCode: Int) {
-                        mainHandler.post {
-                            val base = activeBaseId
-                            val matches = utteranceId == null || utteranceId == activeUtteranceId ||
-                                (base != null && utteranceId.startsWith("${base}_"))
-                            if (!matches) return@post
-                            _state.value = _state.value.copy(isSpeaking = false)
-                            activeUtteranceId = null
-                            activeBaseId = null
-                            val cb = onTtsDone
-                            onTtsDone = null
-                            cb?.invoke()
+                        override fun onError(utteranceId: String?, errorCode: Int) {
+                            mainHandler.post {
+                                val base = activeBaseId
+                                val matches = utteranceId == null || utteranceId == activeUtteranceId ||
+                                    (base != null && utteranceId.startsWith("${base}_"))
+                                if (!matches) return@post
+                                _state.value = _state.value.copy(isSpeaking = false)
+                                activeUtteranceId = null
+                                activeBaseId = null
+                                val cb = onTtsDone
+                                onTtsDone = null
+                                cb?.invoke()
+                            }
                         }
-                    }
-                })
-                pendingSpeech?.let { pending ->
-                    pendingSpeech = null
-                    mainHandler.post {
+                    })
+                    pendingSpeech?.let { pending ->
+                        pendingSpeech = null
                         speak(pending.text, pending.hinglishMode, pending.rate, pending.onDone)
                     }
+                } else {
+                    val cb = pendingSpeech?.onDone
+                    pendingSpeech = null
+                    cb?.invoke()
                 }
-            } else {
-                val cb = pendingSpeech?.onDone
-                pendingSpeech = null
-                mainHandler.post { cb?.invoke() }
             }
         }
     }
@@ -205,7 +206,7 @@ class VoiceCoachManager(private val context: Context) {
         }
         val maxLen = runCatching { TextToSpeech.getMaxSpeechInputLength() }.getOrDefault(3500).coerceAtMost(3500)
         val chunks = chunkText(clean, maxLen)
-        val baseId = "prepboard_tts_${System.currentTimeMillis()}"
+        val baseId = "prepboard_tts_${++utteranceCounter}_${System.currentTimeMillis()}"
         activeBaseId = baseId
         activeUtteranceId = "${baseId}_${chunks.lastIndex}"
         _state.value = _state.value.copy(isSpeaking = true)

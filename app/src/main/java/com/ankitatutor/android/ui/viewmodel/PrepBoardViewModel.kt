@@ -171,6 +171,9 @@ data class PrepBoardUiState(
     val showThemeSheet: Boolean = false,
     val showVoiceSheet: Boolean = false,
     val fullscreenSpec: AnimationSpec? = null,
+    val fullscreenFrameIndex: Int = 0,
+    val boardDoubtBusy: Boolean = false,
+    val boardDoubtReply: String = "",
     val cloudSync: CloudSyncState = CloudSyncState(),
     val cloudSyncBusy: Boolean = false,
     val feedback: FeedbackUiState = FeedbackUiState(),
@@ -260,7 +263,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
             WorkManager.getInstance(getApplication())
                 .getWorkInfosForUniqueWorkFlow(BackgroundWorkScheduler.PREP_WORK_NAME)
                 .collect { infos ->
-                    val info = infos.firstOrNull() ?: return@collect
+                    val info = infos.firstOrNull { !it.state.isFinished } ?: infos.firstOrNull() ?: return@collect
                     when (info.state) {
                         WorkInfo.State.ENQUEUED, WorkInfo.State.RUNNING, WorkInfo.State.BLOCKED -> {
                             sawRunningPrepWork = true
@@ -339,38 +342,100 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private fun updateProgress(transform: (UserProgress) -> UserProgress) {
+    private fun updateProgress(pushOnly: Boolean = false, transform: (UserProgress) -> UserProgress) {
         _ui.update { it.copy(progress = transform(it.progress)) }
         viewModelScope.launch {
             progressWriteMutex.withLock {
                 repository.saveProgress(_ui.value.progress)
             }
+            scheduleDriveAutoSync(pushOnly = pushOnly)
         }
-        scheduleDriveAutoSync()
     }
 
-    private fun scheduleDriveAutoSync() {
+    private fun scheduleDriveAutoSync(pushOnly: Boolean = false) {
         val sync = _ui.value.cloudSync
         if (!sync.hasDriveLink || !sync.autoSyncEnabled) return
-        // Guarantee sync via WorkManager (NetworkType.CONNECTED + exponential backoff) even if app closes or is offline
-        BackgroundWorkScheduler.enqueueDriveSync(getApplication())
-        driveAutoSyncJob?.cancel()
-        driveAutoSyncJob = viewModelScope.launch {
-            delay(2500)
-            val st = _ui.value
-            val payload = repository.encodeCloudSyncBundle(st.progress, st.keyConfig)
-            driveSync.writeToDrive(payload).onSuccess { ts ->
-                _ui.update { it.copy(cloudSync = it.cloudSync.copy(lastSyncedIso = ts)) }
-            }
-        }
+        // Single serialized background writer via WorkManager (2s debounce, NetworkType.CONNECTED, exponential backoff)
+        // — zero race with ViewModel!
+        BackgroundWorkScheduler.enqueueDriveSync(getApplication(), pushOnly = pushOnly, delaySeconds = if (pushOnly) 0L else 2L)
     }
 
-    fun openFullscreenBoard(spec: AnimationSpec) {
-        _ui.update { it.copy(fullscreenSpec = spec) }
+    fun openFullscreenBoard(spec: AnimationSpec, startFrame: Int = _ui.value.fullscreenFrameIndex) {
+        _ui.update { it.copy(fullscreenSpec = spec, fullscreenFrameIndex = startFrame.coerceAtLeast(0)) }
+    }
+
+    fun setFullscreenFrameIndex(idx: Int) {
+        _ui.update { it.copy(fullscreenFrameIndex = idx.coerceAtLeast(0)) }
     }
 
     fun closeFullscreenBoard() {
         _ui.update { it.copy(fullscreenSpec = null) }
+    }
+
+    fun clearWhiteboardDoubt() {
+        _ui.update { it.copy(boardDoubtReply = "", boardDoubtBusy = false) }
+    }
+
+    /**
+     * Live Interactive Whiteboard "Raise Hand / Ask Doubt" handler.
+     * Answers the learner's question strictly grounded in the current topic + paused whiteboard slide,
+     * updates the Competency Intelligence Graph if a [GRAPH:...] tag is emitted, and speaks the answer aloud!
+     */
+    fun askWhiteboardDoubt(slideCaption: String, slideItems: List<String>, rawQuestion: String) {
+        val q = rawQuestion.trim()
+        if (q.isBlank() || _ui.value.boardDoubtBusy) return
+        val st = _ui.value
+        val topicTitle = st.teacher?.topic?.title ?: st.fullscreenSpec?.title ?: "this concept"
+        _ui.update { it.copy(boardDoubtBusy = true, boardDoubtReply = "") }
+
+        if (!st.keyConfig.hasAnyKey) {
+            val offline = "Offline tip for **$topicTitle**: Look closely at the highlighted element(s) on this slide (`${slideItems.joinToString(", ")}`). " +
+                "Check the invariant and preconditions before advancing. Add a free Gemini or Groq key in AI Settings for live interactive answers!"
+            _ui.update { it.copy(boardDoubtBusy = false, boardDoubtReply = offline) }
+            speak(offline)
+            return
+        }
+
+        val ctx = aiClient.buildContextSummary(st.curriculum, st.progress, st.teacher?.topic, "whiteboard_live_doubt")
+        val sys = aiClient.buildSystemPrompt(ctx, st.progress.hinglish)
+        val prompt = """
+            The learner paused the live interactive whiteboard class on "$topicTitle" to ask a doubt!
+            Current slide caption: "$slideCaption"
+            Visual elements currently drawn on the board: [${slideItems.joinToString(", ")}]
+
+            Learner's doubt: "$q"
+
+            Respond like a warm, crystal-clear Indian CS teacher answering a raised hand in class:
+            1) Directly answer their exact doubt in 3-5 crisp sentences with a concrete mini-example (explicitly state any crucial precondition like sorted input, non-negative weights, or edge cases if relevant!).
+            2) End with 1 short 1-line confirmation check ("Does that make sense before we resume?").
+        """.trimIndent()
+
+        viewModelScope.launch {
+            aiClient.sendChat(st.keyConfig, listOf(ChatMessage("user", prompt)), sys).onSuccess { reply ->
+                val graphRegex = Regex("\\[GRAPH:axis=([a-z]+),\\s*delta=([+-]?\\d+),\\s*tag=([^\\]]+)\\]", RegexOption.IGNORE_CASE)
+                val match = graphRegex.find(reply.text)
+                val clean = reply.text.replace(graphRegex, "").trim()
+                if (match != null) {
+                    val axis = match.groupValues[1].lowercase().takeIf {
+                        it in setOf("dsa", "complexity", "coding", "java", "data", "design")
+                    } ?: "dsa"
+                    val delta = (match.groupValues[2].toIntOrNull() ?: 0).coerceIn(-6, 8)
+                    val tag = match.groupValues[3].trim().take(36)
+                    if (delta != 0) {
+                        recordCompetency(
+                            axis = axis,
+                            delta = delta,
+                            strengths = if (delta > 0 && tag.isNotBlank()) listOf(tag) else emptyList(),
+                            struggles = if (delta < 0 && tag.isNotBlank()) listOf(tag) else emptyList(),
+                        )
+                    }
+                }
+                _ui.update { it.copy(boardDoubtBusy = false, boardDoubtReply = clean) }
+                if (_ui.value.narrateEnabled) speak(clean)
+            }.onFailure { err ->
+                _ui.update { it.copy(boardDoubtBusy = false, boardDoubtReply = "Could not reach AI mentor: ${err.message}") }
+            }
+        }
     }
 
     fun cycleSpeechRate() {
@@ -396,10 +461,12 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun signOutGoogle() {
+        driveAutoSyncJob?.cancel()
+        BackgroundWorkScheduler.cancelDriveSync(getApplication())
         viewModelScope.launch {
             val updated = withContext(Dispatchers.IO) { driveSync.signOut() }
             _ui.update { it.copy(cloudSync = updated) }
-            showToast("Signed out of Google account")
+            showToast("Signed out of Google account & paused Drive sync")
         }
     }
 
@@ -412,6 +479,8 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun unlinkGoogleDrive() {
+        driveAutoSyncJob?.cancel()
+        BackgroundWorkScheduler.cancelDriveSync(getApplication())
         viewModelScope.launch {
             val updated = withContext(Dispatchers.IO) { driveSync.unlinkDrive() }
             _ui.update { it.copy(cloudSync = updated) }
@@ -424,27 +493,29 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         _ui.update { it.copy(cloudSyncBusy = true) }
         viewModelScope.launch {
             var restoredKeys = false
-            // Pull & merge remote progress + auto-restore backed-up API keys from private Google Drive file
+            // Pull & merge remote progress + auto-restore backed-up API keys ONLY when local keys are not yet configured
             driveSync.readFromDrive().onSuccess { remoteRaw ->
                 if (remoteRaw.isNotBlank()) {
                     repository.parseAndMergeImport(_ui.value.progress, remoteRaw).onSuccess { merged ->
                         _ui.update { it.copy(progress = merged) }
                         progressWriteMutex.withLock { repository.saveProgress(merged) }
                     }
-                    repository.extractCloudKeyBackup(remoteRaw)?.let { backup ->
-                        val cur = _ui.value.keyConfig
-                        val mergedKeys = cur.copy(
-                            geminiKey = cur.geminiKey.ifBlank { backup.geminiKey },
-                            groqKey = cur.groqKey.ifBlank { backup.groqKey },
-                            githubToken = cur.githubToken.ifBlank { backup.githubToken },
-                            geminiModel = cur.geminiModel.ifBlank { backup.geminiModel.ifBlank { AiKeyConfig.DEFAULT_GEMINI_MODEL } },
-                            groqModel = cur.groqModel.ifBlank { backup.groqModel.ifBlank { AiKeyConfig.DEFAULT_GROQ_MODEL } },
-                            tutorVoice = cur.tutorVoice.ifBlank { backup.tutorVoice.ifBlank { AiKeyConfig.DEFAULT_TUTOR_VOICE } },
-                        )
-                        if (mergedKeys != cur) {
-                            withContext(Dispatchers.IO) { keyStore.save(mergedKeys) }
-                            _ui.update { it.copy(keyConfig = mergedKeys) }
-                            restoredKeys = true
+                    val cur = _ui.value.keyConfig
+                    if (!cur.hasAnyKey && cur.githubToken.isBlank()) {
+                        repository.extractCloudKeyBackup(remoteRaw)?.let { backup ->
+                            val restored = cur.copy(
+                                geminiKey = backup.geminiKey,
+                                groqKey = backup.groqKey,
+                                githubToken = backup.githubToken,
+                                geminiModel = backup.geminiModel.ifBlank { AiKeyConfig.DEFAULT_GEMINI_MODEL },
+                                groqModel = backup.groqModel.ifBlank { AiKeyConfig.DEFAULT_GROQ_MODEL },
+                                tutorVoice = backup.tutorVoice.ifBlank { AiKeyConfig.DEFAULT_TUTOR_VOICE },
+                            )
+                            if (restored.hasAnyKey || restored.githubToken.isNotBlank()) {
+                                withContext(Dispatchers.IO) { keyStore.save(restored) }
+                                _ui.update { it.copy(keyConfig = restored) }
+                                restoredKeys = true
+                            }
                         }
                     }
                 }
@@ -473,35 +544,36 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    // ===== Per-Section Progress Reset =====
+    // ===== Per-Section Progress Reset (pushOnly = true so Drive never resurrects reset progress!) =====
     fun resetTopicsProgress() {
-        updateProgress { it.copy(mastery = emptyMap(), diag = null, teacherSessions = 0) }
+        updateProgress(pushOnly = true) { it.copy(mastery = emptyMap(), diag = null, teacherSessions = 0) }
         showToast("Adaptive Topics & Diagnostic progress reset")
     }
 
     fun resetDsaProgress() {
-        updateProgress { it.copy(qstat = emptyMap(), redoSchedule = emptyMap()) }
+        updateProgress(pushOnly = true) { it.copy(qstat = emptyMap(), redoSchedule = emptyMap()) }
         showToast("DSA Goals & Redo queue reset")
     }
 
     fun resetCourseDaysProgress() {
-        updateProgress { it.copy(done = emptyMap(), checks = emptyMap(), notes = emptyMap(), lastDay = 0) }
+        updateProgress(pushOnly = true) { it.copy(done = emptyMap(), checks = emptyMap(), notes = emptyMap(), lastDay = 0) }
         showToast("56-Day Roadmap progress reset")
     }
 
     fun resetFlashcardsProgress() {
-        updateProgress { it.copy(known = emptyMap(), flashcardSrs = emptyMap()) }
+        updateProgress(pushOnly = true) { it.copy(known = emptyMap(), flashcardSrs = emptyMap()) }
+        selectFlashCategory(_ui.value.flashCategory)
         showToast("Flashcards mastery reset")
     }
 
     fun resetQuizAndBankProgress() {
-        updateProgress { it.copy(quizBest = 0, bank = emptyMap()) }
+        updateProgress(pushOnly = true) { it.copy(quizBest = 0, bank = emptyMap()) }
         _ui.update { it.copy(quiz = null) }
         showToast("Quiz & Question Bank reset")
     }
 
     fun resetCompetencyGraph() {
-        updateProgress { it.copy(competencyGraph = com.ankitatutor.android.data.model.CompetencyGraph()) }
+        updateProgress(pushOnly = true) { it.copy(competencyGraph = com.ankitatutor.android.data.model.CompetencyGraph()) }
         showToast("Competency Intelligence Graph reset")
     }
 
@@ -536,7 +608,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
             }
             st.copy(paperScan = st.paperScan.copy(result = updatedRes))
         }
-        showToast(if (next) "Language: Balanced Hinglish" else "Language: Pure English")
+        showToast(if (next) "Voice: IN (Indian Mentor Audio)" else "Voice: EN (Pure English Audio)")
     }
 
     fun toggleAutoTts(enabled: Boolean) {
@@ -617,9 +689,10 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         val tmpPath = withContext(Dispatchers.IO) {
             runCatching {
                 val dir = getApplication<Application>().cacheDir
-                dir.listFiles()?.filter { it.name.startsWith("prepboard_play_") && it.name.endsWith(".wav") }
+                val activeName = "prepboard_play_${seq}.wav"
+                dir.listFiles()?.filter { it.name.startsWith("prepboard_play_") && it.name.endsWith(".wav") && it.name != activeName }
                     ?.forEach { runCatching { it.delete() } }
-                val tmp = File(dir, "prepboard_play_${seq}.wav")
+                val tmp = File(dir, activeName)
                 tmp.writeBytes(wavBytes)
                 tmp.absolutePath
             }.getOrNull()
@@ -676,7 +749,8 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     fun prepareLessonAudio(slideTexts: List<String>) {
         if (_ui.value.prepActive) {
             prepJob?.cancel()
-            _ui.update { it.copy(prepActive = false) }
+            BackgroundWorkScheduler.cancelMasterclassPrep(getApplication())
+            _ui.update { it.copy(prepActive = false, prepStatusLabel = "") }
             showToast("Stopped preparing lesson — cached slides kept.")
             return
         }
@@ -808,7 +882,9 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     fun createAndPrepareCustomLesson(rawTitle: String) {
         val title = rawTitle.trim()
         if (title.isBlank()) return
-        val slug = "custom_" + title.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').take(28)
+        val baseSlug = title.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').take(20).ifBlank { "topic" }
+        val hash6 = Integer.toHexString(title.lowercase().hashCode()).takeLast(6)
+        val slug = "custom_${baseSlug}_$hash6"
         val skeleton = TeacherTopic(
             id = slug,
             title = title,
@@ -931,7 +1007,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
      * foreground background service — keeps authoring, auditing, and caching offline audio even
      * if you switch apps, lock your screen, or close PrepBoard!
      */
-    fun prepareDeepMasterclass(topic: TeacherTopic) {
+    fun prepareDeepMasterclass(topic: TeacherTopic, forceRefresh: Boolean = false) {
         if (_ui.value.prepActive) {
             prepJob?.cancel()
             BackgroundWorkScheduler.cancelMasterclassPrep(getApplication())
@@ -951,7 +1027,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                 prepActive = true,
                 prepDone = 0,
                 prepTotal = topic.animation.frames.size + 3,
-                prepStatusLabel = "Starting background Masterclass prep...",
+                prepStatusLabel = if (forceRefresh) "Re-authoring fresh Masterclass from your Intelligence Graph..." else "Starting background Masterclass prep...",
             )
         }
         prepJob = viewModelScope.launch {
@@ -961,8 +1037,12 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                 topicId = topic.id,
                 topicTitle = topic.title,
                 hinglish = hinglish,
+                forceRefresh = forceRefresh,
             )
-            showToast("Preparing '${topic.title}' in background — safe to lock screen or switch apps!")
+            showToast(
+                if (forceRefresh) "Refreshing '${topic.title}' with your latest Intelligence Graph — safe to lock screen!"
+                else "Preparing '${topic.title}' in background — safe to lock screen or switch apps!",
+            )
         }
     }
 
@@ -2010,10 +2090,13 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
             groqModel = groqModel.trim().ifBlank { AiKeyConfig.DEFAULT_GROQ_MODEL },
         )
         _ui.update { it.copy(keyConfig = next, showKeySettings = false) }
-        viewModelScope.launch(Dispatchers.IO) { keyStore.save(next) }
-        scheduleDriveAutoSync()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { keyStore.save(next) }
+            // Authoritative pushOnly so removing/updating a single key updates Drive without resurrecting old keys
+            scheduleDriveAutoSync(pushOnly = true)
+        }
         showToast(
-            if (_ui.value.cloudSync.hasDriveLink) "Keys saved in Keystore & auto-backed up to Google Drive"
+            if (_ui.value.cloudSync.hasDriveLink) "Keys saved in Keystore & backed up to private Google Drive"
             else "Keys saved securely in Android Keystore",
         )
     }
@@ -2025,7 +2108,9 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                 keyStore.load()
             }
             _ui.update { it.copy(keyConfig = reloaded) }
-            showToast("API keys cleared")
+            // Authoritative pushOnly so cleared keys are also wiped from Drive backup (never resurrected!)
+            scheduleDriveAutoSync(pushOnly = true)
+            showToast("API keys cleared locally & from Drive backup")
         }
     }
 
@@ -2043,7 +2128,15 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         val res = repository.parseAndMergeImport(_ui.value.progress, raw)
         res.onSuccess { merged ->
             updateProgress { merged }
-            _ui.update { it.copy(appTheme = AppThemeId.fromKey(merged.themeMode)) }
+            val systemDark = (getApplication<Application>().resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            val resolvedTheme = if (merged.themeMode.equals("SYSTEM", ignoreCase = true)) {
+                if (systemDark) AppThemeId.EMERALD_DARK else AppThemeId.EMERALD_LIGHT
+            } else {
+                AppThemeId.fromKey(merged.themeMode)
+            }
+            _ui.update { it.copy(appTheme = resolvedTheme) }
             showToast("Progress merged cleanly!")
         }.onFailure { err ->
             showToast("Invalid progress JSON: ${err.message}")
@@ -2052,7 +2145,8 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun resetAllProgress() {
         val fresh = UserProgress(themeMode = _ui.value.appTheme.key, hinglish = _ui.value.progress.hinglish)
-        updateProgress { fresh }
+        updateProgress(pushOnly = true) { fresh }
+        selectFlashCategory(_ui.value.flashCategory)
         showToast("Progress reset cleanly")
     }
 

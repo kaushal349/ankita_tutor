@@ -457,7 +457,13 @@ private fun LearnHubScreen(
                                     onClick = {
                                         when {
                                             !goal1Done && nextRec != null -> vm.startTeacher(nextRec.topic.id)
-                                            !goal2Done -> vm.openJavaWalkthrough(goal2Question)
+                                            !goal2Done -> {
+                                                if (JavaWalkthroughCatalog.forQuestion(goal2Question) != null) {
+                                                    vm.openJavaWalkthrough(goal2Question)
+                                                } else {
+                                                    vm.openPaperScannerFor(goal2Question)
+                                                }
+                                            }
                                             nextDay != null -> vm.openCourseDay(nextDay.id)
                                         }
                                     },
@@ -1142,7 +1148,7 @@ private fun TeacherSessionScreen(
     var showStep1Notes by remember(topic.id) { mutableStateOf(false) }
 
     // Pre-cache all deterministic slides (Intro + Main Whiteboard frames + Step 1 + Step 2)
-    val allDeterministicSlides = remember(topic.id, hinglish) {
+    val allDeterministicSlides = remember(topic, hinglish) {
         buildList {
             val uc = if (hinglish && topic.useCaseSpeechHi.isNotBlank()) topic.useCaseSpeechHi else topic.useCaseEn
             if (uc.isNotBlank()) add(uc)
@@ -1189,7 +1195,7 @@ private fun TeacherSessionScreen(
                                 modifier = Modifier.clickable { vm.toggleHinglish() },
                             ) {
                                 Text(
-                                    text = if (ui.progress.hinglish) "HI" else "EN",
+                                    text = if (ui.progress.hinglish) "Voice: IN" else "Voice: EN",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (ui.progress.hinglish) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -1376,7 +1382,7 @@ private fun TeacherSessionScreen(
                                     }
                                     val isPrepared = topic.id in ui.preparedTopicIds
                                     val qcScore = ui.preparedAuditScores[topic.id]
-                                    OutlinedButton(onClick = { vm.prepareDeepMasterclass(topic) }) {
+                                    OutlinedButton(onClick = { vm.prepareDeepMasterclass(topic, forceRefresh = false) }) {
                                         Icon(AppIcons.Bolt, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(5.dp))
                                         Text(
@@ -1388,6 +1394,13 @@ private fun TeacherSessionScreen(
                                             },
                                             color = ink,
                                         )
+                                    }
+                                    if (isPrepared && !ui.prepActive) {
+                                        OutlinedButton(onClick = { vm.prepareDeepMasterclass(topic, forceRefresh = true) }) {
+                                            Icon(AppIcons.Refresh, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text("Refresh Lesson", color = ink)
+                                        }
                                     }
                                 }
                             }
@@ -1418,6 +1431,13 @@ private fun TeacherSessionScreen(
                             prepDone = ui.prepDone,
                             prepTotal = ui.prepTotal,
                             autoPlayOnStart = false,
+                            initialFrameIndex = ui.fullscreenFrameIndex,
+                            onFrameChange = { vm.setFullscreenFrameIndex(it) },
+                            doubtBusy = ui.boardDoubtBusy,
+                            doubtReply = ui.boardDoubtReply,
+                            onAskDoubt = { cap, items, q -> vm.askWhiteboardDoubt(cap, items, q) },
+                            onClearDoubt = { vm.clearWhiteboardDoubt() },
+                            onRequestDoubtMic = { cb -> onRequestMic("board_doubt", cb) },
                             onToggleChalk = { vm.toggleChalkMode() },
                             onToggleNarrate = { vm.toggleNarrate() },
                             onCycleSpeed = { vm.cycleSpeechRate() },
@@ -2123,7 +2143,8 @@ private fun WhiteboardsGalleryScreen(
     ui: PrepBoardUiState,
     vm: PrepBoardViewModel,
 ) {
-    val activeTopic = ui.galleryTopicId?.let { id -> ui.curriculum.topics.firstOrNull { it.id == id } }
+    val allGalleryTopics = remember(ui.curriculum.topics, ui.customTopics) { ui.customTopics + ui.curriculum.topics }
+    val activeTopic = ui.galleryTopicId?.let { id -> allGalleryTopics.firstOrNull { it.id == id } }
 
     if (activeTopic != null) {
         val activeSpec = if (ui.galleryAlt) activeTopic.check.altAnimation else activeTopic.animation
@@ -2191,10 +2212,10 @@ private fun WhiteboardsGalleryScreen(
                     Spacer(Modifier.width(4.dp))
                     Text("Hub")
                 }
-                Text("Whiteboards (${ui.curriculum.topics.size * 2})", style = MaterialTheme.typography.titleLarge)
+                Text("Whiteboards (${allGalleryTopics.size * 2})", style = MaterialTheme.typography.titleLarge)
             }
         }
-        items(ui.curriculum.topics, key = { it.id }) { topic ->
+        items(allGalleryTopics, key = { it.id }) { topic ->
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,

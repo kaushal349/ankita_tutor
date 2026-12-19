@@ -23,16 +23,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -104,6 +112,13 @@ fun WhiteboardPlayer(
     prepTotal: Int,
     isFullscreen: Boolean = false,
     autoPlayOnStart: Boolean = false,
+    initialFrameIndex: Int = 0,
+    onFrameChange: (Int) -> Unit = {},
+    doubtBusy: Boolean = false,
+    doubtReply: String = "",
+    onAskDoubt: ((slideCaption: String, slideItems: List<String>, question: String) -> Unit)? = null,
+    onClearDoubt: () -> Unit = {},
+    onRequestDoubtMic: (((String) -> Unit) -> Unit)? = null,
     onToggleChalk: () -> Unit,
     onToggleNarrate: () -> Unit,
     onCycleSpeed: () -> Unit,
@@ -116,10 +131,17 @@ fun WhiteboardPlayer(
     val frames = spec.frames
     if (frames.isEmpty()) return
 
-    var frameIndex by remember(spec) { mutableIntStateOf(0) }
+    var frameIndex by remember(spec) { mutableIntStateOf(initialFrameIndex.coerceIn(0, frames.lastIndex)) }
     var playing by remember(spec) { mutableStateOf(autoPlayOnStart) }
+    var doubtOpen by remember(spec) { mutableStateOf(false) }
+    var doubtDraft by remember(spec) { mutableStateOf("") }
+    var wasPlayingBeforeDoubt by remember(spec) { mutableStateOf(false) }
     val safeIndex = frameIndex.coerceIn(0, frames.lastIndex)
     val frame = frames[safeIndex]
+
+    LaunchedEffect(safeIndex) {
+        onFrameChange(safeIndex)
+    }
 
     // Progressive marker-drawing stroke animation (0f -> 1f on every slide change!)
     val drawProgress = remember(spec, safeIndex) { Animatable(0f) }
@@ -139,6 +161,13 @@ fun WhiteboardPlayer(
         animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
         label = "packetT",
     )
+
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(hostView, playing) {
+        val prev = hostView.keepScreenOn
+        if (playing) hostView.keepScreenOn = true
+        onDispose { hostView.keepScreenOn = prev }
+    }
 
     DisposableEffect(spec) {
         onDispose { onStopSpeaking() }
@@ -373,6 +402,128 @@ fun WhiteboardPlayer(
                         }
                     }
                 }
+
+                // Live Interactive "Ask Doubt" Pause Overlay (works in Portrait & Landscape Fullscreen!)
+                if (doubtOpen && onAskDoubt != null) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (chalkMode) Color(0xF50B1C18) else Color(0xF8FFFFFF),
+                        border = BorderStroke(1.5.dp, accent),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxSize()
+                            .padding(8.dp)
+                            .imePadding(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(AppIcons.Sparkles, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                                    Text(
+                                        text = "Class Paused · Doubt on Slide ${safeIndex + 1}/${frames.size}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = accent,
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        doubtOpen = false
+                                        onStopSpeaking()
+                                        if (wasPlayingBeforeDoubt) playing = true
+                                    },
+                                ) {
+                                    Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Resume")
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                OutlinedTextField(
+                                    value = doubtDraft,
+                                    onValueChange = { doubtDraft = it },
+                                    placeholder = { Text("Ask why, edge case, or precondition...") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (onRequestDoubtMic != null) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            onStopSpeaking()
+                                            onRequestDoubtMic { spoken ->
+                                                doubtDraft = spoken
+                                                if (spoken.isNotBlank()) {
+                                                    onAskDoubt(captionText, frame.items, spoken)
+                                                }
+                                            }
+                                        },
+                                    ) {
+                                        Icon(AppIcons.Mic, contentDescription = "Speak doubt", modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                                Button(
+                                    onClick = {
+                                        val q = doubtDraft.trim()
+                                        if (q.isNotBlank()) onAskDoubt(captionText, frame.items, q)
+                                    },
+                                    enabled = !doubtBusy && doubtDraft.isNotBlank(),
+                                ) {
+                                    if (doubtBusy) {
+                                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        Text("Ask")
+                                    }
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (doubtBusy) {
+                                    Text(
+                                        text = "Mentor is explaining your doubt for this exact step...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = boardMuted,
+                                    )
+                                } else if (doubtReply.isNotBlank()) {
+                                    RichFormattedText(
+                                        text = doubtReply,
+                                        color = boardInk,
+                                    )
+                                    TextButton(onClick = {
+                                        doubtDraft = ""
+                                        onClearDoubt()
+                                    }) {
+                                        Text("Ask Another Question", color = accent)
+                                    }
+                                } else {
+                                    Text(
+                                        text = "Slide context: $captionText",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = boardMuted,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // Sleek Single-Row YouTube Transport & Scrubber Bar
@@ -489,8 +640,47 @@ fun WhiteboardPlayer(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        // Live "Ask Doubt" button — pauses the course immediately until student resumes!
+                        if (onAskDoubt != null) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (doubtOpen) accent else boardBg,
+                                border = BorderStroke(1.dp, accent),
+                                modifier = Modifier.clickable {
+                                    if (!doubtOpen) {
+                                        wasPlayingBeforeDoubt = playing
+                                        playing = false
+                                        onStopSpeaking()
+                                        doubtOpen = true
+                                    } else {
+                                        doubtOpen = false
+                                        if (wasPlayingBeforeDoubt) playing = true
+                                    }
+                                },
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Sparkles,
+                                        contentDescription = "Ask a doubt",
+                                        tint = if (doubtOpen) (if (chalkMode) Color(0xFF06211A) else Color.White) else accent,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = if (doubtOpen) "Resume" else "Ask",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (doubtOpen) (if (chalkMode) Color(0xFF06211A) else Color.White) else accent,
+                                    )
+                                }
+                            }
+                        }
+
                         // Speed control pill (0.85x / 1.0x / 1.15x / 1.3x)
                         Surface(
                             shape = RoundedCornerShape(8.dp),
@@ -638,31 +828,40 @@ private fun DrawScope.drawSketchDiagram(
             }
         }
         "graph" -> {
-            // Grokking-style weighted network graph (nodes on clean ellipse/diamond with curved edges!)
+            // Grokking-style weighted network graph (nodes on clean ellipse/diamond; single node centered!)
             val cx = size.width / 2f
             val cy = padTop + usableH / 2f
-            val rx = (usableW * 0.36f).coerceAtLeast(60.dp.toPx())
-            val ry = (usableH * 0.36f).coerceAtLeast(42.dp.toPx())
             val nodeW = min(92.dp.toPx(), usableW / 3.4f).coerceAtLeast(56.dp.toPx())
-            val nodeH = 42.dp.toPx()
-            for (i in items.indices) {
-                val angle = PI + (2.0 * PI * i / items.size.coerceAtLeast(1))
-                val x = cx + (rx * cos(angle)).toFloat()
-                val y = cy + (ry * sin(angle)).toFloat()
-                rects.add(Rect(x - nodeW / 2f, y - nodeH / 2f, x + nodeW / 2f, y + nodeH / 2f))
-            }
-            for (i in 0 until items.lastIndex) {
-                edges.add(i to (i + 1))
-                if (i + 2 < items.size) edges.add(i to (i + 2))
+            val nodeH = 40.dp.toPx()
+            if (items.size == 1) {
+                rects.add(Rect(cx - nodeW / 2f, cy - nodeH / 2f, cx + nodeW / 2f, cy + nodeH / 2f))
+            } else {
+                val rx = ((usableW - nodeW) / 2f).coerceIn(48.dp.toPx(), usableW * 0.38f)
+                val ry = ((usableH - nodeH) / 2f).coerceIn(32.dp.toPx(), usableH * 0.38f)
+                for (i in items.indices) {
+                    val angle = PI + (2.0 * PI * i / items.size)
+                    val x = cx + (rx * cos(angle)).toFloat()
+                    val y = cy + (ry * sin(angle)).toFloat()
+                    rects.add(Rect(x - nodeW / 2f, y - nodeH / 2f, x + nodeW / 2f, y + nodeH / 2f))
+                }
+                for (i in 0 until items.lastIndex) {
+                    edges.add(i to (i + 1))
+                    if (i + 2 < items.size) edges.add(i to (i + 2))
+                }
             }
         }
         "grid" -> {
-            // Grokking-style 2D DP / Knapsack / Comparison table!
-            val cols = if (items.size <= 4) items.size else (items.size + 1) / 2
+            // Grokking-style 2D DP / Knapsack / Comparison table (clean 2x2 for 4 items, zero horizontal clip!)
+            val cols = when {
+                items.size == 4 -> 2
+                items.size <= 3 -> items.size.coerceAtLeast(1)
+                else -> (items.size + 1) / 2
+            }
             val rows = (items.size + cols - 1) / cols
-            val gap = 8.dp.toPx()
-            val cellW = ((usableW - gap * (cols - 1)) / cols).coerceIn(58.dp.toPx(), 132.dp.toPx())
-            val cellH = min(54.dp.toPx(), (usableH - gap * (rows - 1)) / rows).coerceAtLeast(38.dp.toPx())
+            val gap = 10.dp.toPx()
+            val maxCellW = ((usableW - gap * (cols - 1)) / cols).coerceAtLeast(44.dp.toPx())
+            val cellW = maxCellW.coerceAtMost(132.dp.toPx())
+            val cellH = min(52.dp.toPx(), (usableH - gap * (rows - 1)) / rows).coerceAtLeast(34.dp.toPx())
             val gridW = cols * cellW + (cols - 1) * gap
             val gridH = rows * cellH + (rows - 1) * gap
             val startX = (size.width - gridW) / 2f
@@ -673,16 +872,16 @@ private fun DrawScope.drawSketchDiagram(
                 val l = startX + c * (cellW + gap)
                 val t = startY + r * (cellH + gap)
                 rects.add(Rect(l, t, l + cellW, t + cellH))
-                if (i > 0 && r == (i - 1) / cols) edges.add((i - 1) to i)
             }
         }
         "stack" -> {
-            // TRUE bottom-up Stack bucket! Index 0 is at the BOTTOM, last item is at the TOP.
+            // TRUE bottom-up Stack bucket! Scales smoothly for up to 6 items without top clipping.
             val bucketW = min(220.dp.toPx(), usableW * 0.68f)
             val left = size.width / 2f - bucketW / 2f
-            val itemH = min(40.dp.toPx(), (usableH - 16.dp.toPx()) / items.size.coerceAtLeast(1) - 6.dp.toPx())
-                .coerceAtLeast(26.dp.toPx())
-            val bottomY = padTop + usableH - 6.dp.toPx()
+            val stackGap = 5.dp.toPx()
+            val itemH = ((usableH - stackGap * (items.size - 1).coerceAtLeast(0) - 8.dp.toPx()) / items.size.coerceAtLeast(1))
+                .coerceIn(18.dp.toPx(), 40.dp.toPx())
+            val bottomY = padTop + usableH - 4.dp.toPx()
 
             // Draw open-top U-shaped stack walls progressively
             val wallPath = Path().apply {
@@ -694,7 +893,7 @@ private fun DrawScope.drawSketchDiagram(
             drawProgressivePath(wallPath, (progress * 2.2f).coerceAtMost(1f), muted.copy(alpha = 0.65f), 2.5.dp.toPx())
 
             for (i in items.indices) {
-                val yBottom = bottomY - i * (itemH + 6.dp.toPx())
+                val yBottom = bottomY - i * (itemH + stackGap)
                 rects.add(Rect(left, yBottom - itemH, left + bucketW, yBottom))
             }
         }
@@ -741,13 +940,36 @@ private fun DrawScope.drawSketchDiagram(
         val arrowPath = Path()
         val endPt: Offset
         val ctrlPt: Offset
-        if (kind.equals("tree", ignoreCase = true)) {
+        if (kind.equals("graph", ignoreCase = true)) {
+            // Connect box boundaries cleanly along the center-to-center ray (never cuts through nodes!)
+            val dx = b.center.x - a.center.x
+            val dy = b.center.y - a.center.y
+            val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+            val ux = dx / dist
+            val uy = dy / dist
+            fun exitPt(r: Rect, dirX: Float, dirY: Float): Offset {
+                val hw = r.width / 2f + 2.dp.toPx()
+                val hh = r.height / 2f + 2.dp.toPx()
+                val tx = if (kotlin.math.abs(dirX) > 1e-4f) hw / kotlin.math.abs(dirX) else Float.MAX_VALUE
+                val ty = if (kotlin.math.abs(dirY) > 1e-4f) hh / kotlin.math.abs(dirY) else Float.MAX_VALUE
+                val t = min(tx, ty)
+                return Offset(r.center.x + dirX * t, r.center.y + dirY * t)
+            }
+            val start = exitPt(a, ux, uy)
+            endPt = exitPt(b, -ux, -uy)
+            val midX = (start.x + endPt.x) / 2f
+            val midY = (start.y + endPt.y) / 2f
+            // Subtle outward arc perpendicular to the edge
+            ctrlPt = Offset(midX - uy * 10.dp.toPx(), midY + ux * 10.dp.toPx())
+            arrowPath.moveTo(start.x, start.y)
+            arrowPath.quadraticTo(ctrlPt.x, ctrlPt.y, endPt.x, endPt.y)
+        } else if (kind.equals("tree", ignoreCase = true)) {
             val start = Offset(a.center.x, a.bottom)
             endPt = Offset(b.center.x, b.top)
             ctrlPt = Offset((start.x + endPt.x) / 2f, (start.y + endPt.y) / 2f)
             arrowPath.moveTo(start.x, start.y)
             arrowPath.lineTo(endPt.x, endPt.y)
-        } else if (sameRow) {
+        } else if (sameRow && b.center.x >= a.center.x) {
             val start = Offset(a.right + 2.dp.toPx(), a.center.y)
             endPt = Offset(b.left - 3.dp.toPx(), b.center.y)
             ctrlPt = Offset((start.x + endPt.x) / 2f, start.y - 6.dp.toPx())

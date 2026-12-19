@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
 
@@ -21,8 +23,8 @@ data class CloudSyncState(
  * Manages Google Account identity & persistent Google Drive file sync via Android's
  * Storage Access Framework (SAF) persistable URI permissions.
  *
- * Works immediately on every Android phone with Google Drive installed — zero paid backend
- * or manual GCP SHA-1 OAuth console setup required!
+ * Uses a process-wide Mutex so ViewModel and background DriveSyncWorker never race
+ * on the same SAF document URI, and automatically clears revoked URIs after restore.
  */
 class GoogleDriveSyncManager(private val context: Context) {
 
@@ -30,12 +32,27 @@ class GoogleDriveSyncManager(private val context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
-    fun loadState(): CloudSyncState = CloudSyncState(
-        signedInEmail = prefs.getString(KEY_EMAIL, "") ?: "",
-        driveFileUri = prefs.getString(KEY_DRIVE_URI, "") ?: "",
-        lastSyncedIso = prefs.getString(KEY_LAST_SYNC, "") ?: "",
-        autoSyncEnabled = prefs.getBoolean(KEY_AUTO_SYNC, true),
-    )
+    fun loadState(): CloudSyncState {
+        var rawUri = prefs.getString(KEY_DRIVE_URI, "") ?: ""
+        if (rawUri.isNotBlank()) {
+            val hasPerm = runCatching {
+                context.contentResolver.persistedUriPermissions.any {
+                    it.uri.toString() == rawUri && it.isReadPermission && it.isWritePermission
+                }
+            }.getOrDefault(false)
+            if (!hasPerm) {
+                // Stale/revoked SAF URI (e.g., after reinstall or Drive revoke) — clear cleanly
+                prefs.edit().remove(KEY_DRIVE_URI).remove(KEY_LAST_SYNC).apply()
+                rawUri = ""
+            }
+        }
+        return CloudSyncState(
+            signedInEmail = prefs.getString(KEY_EMAIL, "") ?: "",
+            driveFileUri = rawUri,
+            lastSyncedIso = prefs.getString(KEY_LAST_SYNC, "") ?: "",
+            autoSyncEnabled = prefs.getBoolean(KEY_AUTO_SYNC, true),
+        )
+    }
 
     fun saveAccount(email: String): CloudSyncState {
         prefs.edit().putString(KEY_EMAIL, email.trim()).apply()
@@ -43,7 +60,8 @@ class GoogleDriveSyncManager(private val context: Context) {
     }
 
     fun signOut(): CloudSyncState {
-        prefs.edit().remove(KEY_EMAIL).apply()
+        releaseSavedUriPermission()
+        prefs.edit().remove(KEY_EMAIL).remove(KEY_DRIVE_URI).remove(KEY_LAST_SYNC).apply()
         return loadState()
     }
 
@@ -60,40 +78,53 @@ class GoogleDriveSyncManager(private val context: Context) {
     }
 
     fun unlinkDrive(): CloudSyncState {
+        releaseSavedUriPermission()
         prefs.edit().remove(KEY_DRIVE_URI).remove(KEY_LAST_SYNC).apply()
         return loadState()
     }
 
-    suspend fun writeToDrive(jsonPayload: String): Result<String> = withContext(Dispatchers.IO) {
+    private fun releaseSavedUriPermission() {
         val rawUri = prefs.getString(KEY_DRIVE_URI, "").orEmpty()
-        if (rawUri.isBlank()) {
-            return@withContext Result.failure(IllegalStateException("No Google Drive sync file linked yet."))
-        }
-        runCatching {
-            val uri = Uri.parse(rawUri)
-            context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                out.write(jsonPayload.toByteArray(Charsets.UTF_8))
-                out.flush()
-            } ?: throw IllegalStateException("Unable to write to Google Drive file.")
-            val now = Instant.now().toString()
-            prefs.edit().putString(KEY_LAST_SYNC, now).apply()
-            now
+        if (rawUri.isBlank()) return
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(rawUri), flags) }
+    }
+
+    suspend fun writeToDrive(jsonPayload: String): Result<String> = withContext(Dispatchers.IO) {
+        driveMutex.withLock {
+            val rawUri = prefs.getString(KEY_DRIVE_URI, "").orEmpty()
+            if (rawUri.isBlank()) {
+                return@withContext Result.failure(IllegalStateException("No Google Drive sync file linked yet."))
+            }
+            runCatching {
+                val uri = Uri.parse(rawUri)
+                context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(jsonPayload.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                } ?: throw IllegalStateException("Unable to write to Google Drive file.")
+                val now = Instant.now().toString()
+                prefs.edit().putString(KEY_LAST_SYNC, now).apply()
+                now
+            }
         }
     }
 
     suspend fun readFromDrive(): Result<String> = withContext(Dispatchers.IO) {
-        val rawUri = prefs.getString(KEY_DRIVE_URI, "").orEmpty()
-        if (rawUri.isBlank()) {
-            return@withContext Result.failure(IllegalStateException("No Google Drive sync file linked yet."))
-        }
-        runCatching {
-            val uri = Uri.parse(rawUri)
-            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                ?: throw IllegalStateException("Unable to read from Google Drive file.")
+        driveMutex.withLock {
+            val rawUri = prefs.getString(KEY_DRIVE_URI, "").orEmpty()
+            if (rawUri.isBlank()) {
+                return@withContext Result.failure(IllegalStateException("No Google Drive sync file linked yet."))
+            }
+            runCatching {
+                val uri = Uri.parse(rawUri)
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: throw IllegalStateException("Unable to read from Google Drive file.")
+            }
         }
     }
 
     companion object {
+        val driveMutex = Mutex()
         private const val PREFS_NAME = "prepboard_google_drive_sync"
         private const val KEY_EMAIL = "google_account_email"
         private const val KEY_DRIVE_URI = "google_drive_saf_uri"

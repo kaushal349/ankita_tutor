@@ -284,7 +284,7 @@ fun ApiKeySettingsDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "Get a free Gemini key at aistudio.google.com/apikey. Keys are stored encrypted on your device and never exported.",
+                    text = "Get a free Gemini key at aistudio.google.com/apikey. Keys are stored in Android Keystore and backed up privately to your own Google Drive sync file when linked (never included in manual Export JSON).",
                     style = MaterialTheme.typography.bodySmall,
                     color = TutorTheme.colors.muted,
                 )

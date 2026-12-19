@@ -93,6 +93,10 @@ class MainActivity : ComponentActivity() {
     private var pendingMicTarget: String? = null
     private var pendingMicCallback: ((String) -> Unit)? = null
 
+    private val requestNotifPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { _ -> }
+
     private val takePictureLauncher = registerForActivityResult(
         ActivityResultContracts.TakePicture(),
     ) { saved ->
@@ -188,6 +192,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
+            LaunchedEffect(Unit) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    requestNotifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
             val ui by vm.ui.collectAsStateWithLifecycle()
             val isFullscreen = ui.fullscreenSpec != null
 
@@ -205,16 +217,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Auto-rotate to landscape in Movie Fullscreen mode, restore portrait on exit!
+            // Auto-rotate to landscape + keep screen awake in Movie Fullscreen mode, restore on exit!
             DisposableEffect(isFullscreen) {
                 requestedOrientation = if (isFullscreen) {
                     ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 } else {
                     ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 }
+                if (isFullscreen) {
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
                 onDispose {
                     if (isFullscreen) {
                         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     }
                 }
             }
@@ -249,6 +267,12 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         vm.stopListening()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        vm.stopSpeaking()
+        vm.stopLiveCode()
     }
 
     private fun launchGoogleAccountPicker() {
@@ -336,37 +360,12 @@ private fun PrepBoardRoot(
         }
     }
 
-    // Dedicated 100% Fullscreen Landscape Cinema Whiteboard Overlay
-    if (fullscreenSpec != null) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            WhiteboardPlayer(
-                spec = fullscreenSpec,
-                hinglish = ui.progress.hinglish,
-                chalkMode = ui.chalkMode,
-                narrateEnabled = ui.narrateEnabled,
-                speechRate = ui.progress.speechRate,
-                prepActive = ui.prepActive,
-                prepDone = ui.prepDone,
-                prepTotal = ui.prepTotal,
-                isFullscreen = true,
-                onToggleChalk = { vm.toggleChalkMode() },
-                onToggleNarrate = { vm.toggleNarrate() },
-                onCycleSpeed = { vm.cycleSpeechRate() },
-                onToggleFullscreen = { vm.closeFullscreenBoard() },
-                onPrepareLesson = { slides -> vm.prepareLessonAudio(slides) },
-                onSpeak = { txt, done -> vm.speak(txt, onDone = done) },
-                onStopSpeaking = { vm.stopSpeaking() },
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-        return
-    }
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            if (!hideChrome) {
-                TopAppBar(
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                if (!hideChrome) {
+                    TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface,
                         titleContentColor = MaterialTheme.colorScheme.onSurface,
@@ -494,24 +493,57 @@ private fun PrepBoardRoot(
                     )
                 }
             }
+        }
+    }
 
-            // Floating Toast Pill
-            ui.toastMessage?.let { msg ->
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.inverseSurface,
-                    shadowElevation = 6.dp,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                ) {
-                    Text(
-                        text = msg,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.inverseOnSurface,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    )
-                }
+        // Dedicated 100% Fullscreen Landscape Cinema Whiteboard Overlay (above Scaffold so slide state & toasts survive!)
+        if (fullscreenSpec != null) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                WhiteboardPlayer(
+                    spec = fullscreenSpec,
+                    hinglish = ui.progress.hinglish,
+                    chalkMode = ui.chalkMode,
+                    narrateEnabled = ui.narrateEnabled,
+                    speechRate = ui.progress.speechRate,
+                    prepActive = ui.prepActive,
+                    prepDone = ui.prepDone,
+                    prepTotal = ui.prepTotal,
+                    isFullscreen = true,
+                    initialFrameIndex = ui.fullscreenFrameIndex,
+                    onFrameChange = { vm.setFullscreenFrameIndex(it) },
+                    doubtBusy = ui.boardDoubtBusy,
+                    doubtReply = ui.boardDoubtReply,
+                    onAskDoubt = { cap, items, q -> vm.askWhiteboardDoubt(cap, items, q) },
+                    onClearDoubt = { vm.clearWhiteboardDoubt() },
+                    onRequestDoubtMic = { cb -> onRequestMic("board_doubt", cb) },
+                    onToggleChalk = { vm.toggleChalkMode() },
+                    onToggleNarrate = { vm.toggleNarrate() },
+                    onCycleSpeed = { vm.cycleSpeechRate() },
+                    onToggleFullscreen = { vm.closeFullscreenBoard() },
+                    onPrepareLesson = { slides -> vm.prepareLessonAudio(slides) },
+                    onSpeak = { txt, done -> vm.speak(txt, onDone = done) },
+                    onStopSpeaking = { vm.stopSpeaking() },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        // Floating Toast Pill (visible in BOTH portrait & Landscape Cinema Fullscreen!)
+        ui.toastMessage?.let { msg ->
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+            ) {
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                )
             }
         }
     }

@@ -295,4 +295,84 @@ class AiTutorClientTest {
         assertTrue(audit.redraftDirective.contains("4-element trace"))
         assertTrue(audit.patchedTopic.useCaseEn.contains("phonebook"))
     }
+
+    @Test
+    fun `pointerMap preserves labels containing commas and tuples`() {
+        val frame1 = com.ankitatutor.android.data.model.AnimationFrame(
+            caption = "Two pointers",
+            items = listOf("1", "2", "3"),
+            pointers = "0:L,R,2:end",
+        )
+        assertEquals(mapOf(0 to "L,R", 2 to "end"), frame1.pointerMap())
+
+        val frame2 = com.ankitatutor.android.data.model.AnimationFrame(
+            caption = "BST range",
+            items = listOf("10", "5", "15"),
+            pointers = "0:(−∞,+∞),1:(−∞,10),2:(5,10) ✗",
+        )
+        assertEquals(mapOf(0 to "(−∞,+∞)", 1 to "(−∞,10)", 2 to "(5,10) ✗"), frame2.pointerMap())
+    }
+
+    @Test
+    fun `callGemini filters out thought=true parts and Groq strips unclosed think tags`() = runTest {
+        geminiServer.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"candidates":[{"content":{"parts":[{"thought":true,"text":"Internal reasoning {bad json}"},{"text":"Clean answer about Binary Search requiring sorted input."}]}}]}""",
+            ),
+        )
+        val gemRes = client.sendChat(
+            config = AiKeyConfig(geminiKey = "gem_test"),
+            messages = listOf(ChatMessage("user", "Explain O(log n)")),
+            systemPrompt = "Mentor",
+        )
+        assertTrue(gemRes.isSuccess)
+        assertEquals("Clean answer about Binary Search requiring sorted input.", gemRes.getOrThrow().text)
+
+        groqServer.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"choices":[{"message":{"content":"Sorted array is mandatory.<think>truncated internal chain of thought"}}]}""",
+            ),
+        )
+        val groqRes = client.sendChat(
+            config = AiKeyConfig(groqKey = "gsk_test"),
+            messages = listOf(ChatMessage("user", "Precondition?")),
+            systemPrompt = "Mentor",
+        )
+        assertTrue(groqRes.isSuccess)
+        assertEquals("Sorted array is mandatory.", groqRes.getOrThrow().text)
+    }
+
+    @Test
+    fun `simulateStudentAndRefineMasterclass enforces semantic gate on missing crucial concepts`() = runTest {
+        geminiServer.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"candidates":[{"content":{"parts":[{"text":"{\"beginnerScore\":90,\"interviewerScore\":88,\"semanticConfidence\":72,\"rewardScore\":89,\"missingCrucialConcepts\":[\"Must state input array must be sorted or monotonic for O(log n)\"],\"redraftDirective\":\"Add explicit sorted precondition check.\",\"fixesApplied\":[\"Flagged missing sorted precondition\"],\"improvedUseCaseEn\":\"Binary search requires sorted order.\",\"improvedAltBody\":\"Dictionary pages are sorted alphabetically.\",\"improvedSimple\":\"Sorted order lets each step cut half.\",\"improvedTypedAltExample\":\"Phonebook lookup.\"}"}]}}]}""",
+            ),
+        )
+        val dummyAnim = com.ankitatutor.android.data.model.AnimationSpec(
+            title = "Anim",
+            kind = "row",
+            frames = listOf(com.ankitatutor.android.data.model.AnimationFrame("Cap", listOf("1", "2", "3"))),
+        )
+        val dummyMcq = com.ankitatutor.android.data.model.McqItem("Q", listOf("A", "B"), 0, "E")
+        val draft = com.ankitatutor.android.data.model.TeacherTopic(
+            id = "bigo",
+            title = "Big-O",
+            pillar = "DSA",
+            day = 1,
+            goal = "Complexity",
+            step1 = com.ankitatutor.android.data.model.LessonStep("S1", "B1"),
+            animation = dummyAnim,
+            check = com.ankitatutor.android.data.model.CrossQuestionSpec("Q", listOf("A", "B"), 0, "E", "Alt", "B", dummyAnim, dummyMcq, "S", dummyMcq),
+            step2 = com.ankitatutor.android.data.model.LessonStep("S2", "B2"),
+            typed = com.ankitatutor.android.data.model.TypedExplainSpec("P", emptyList(), "M", "A", "R"),
+        )
+        val audit = client.simulateStudentAndRefineMasterclass(
+            config = AiKeyConfig(geminiKey = "gem_test"),
+            draftTopic = draft,
+        ).getOrThrow()
+        assertEquals(72, audit.semanticConfidence)
+        assertTrue(audit.rewardScore <= 78) // Hard semantic gate caps score <= 78 when crucial precondition is missing!
+        assertEquals(1, audit.missingCrucialConcepts.size)
+    }
 }

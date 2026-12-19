@@ -25,7 +25,7 @@ data class CurriculumData(
         get() = weeks.flatMap { it.days }
 
     fun linkById(id: String): ResourceLink? = links.firstOrNull { it.id == id }
-    fun topicById(id: String): TeacherTopic = topics.firstOrNull { it.id == id } ?: topics.first()
+    fun topicById(id: String): TeacherTopic? = topics.firstOrNull { it.id == id } ?: topics.firstOrNull()
 }
 
 @Serializable
@@ -171,7 +171,8 @@ data class AnimationFrame(
 ) {
     fun pointerMap(): Map<Int, String> {
         if (pointers.isBlank()) return emptyMap()
-        return pointers.split(",")
+        // Split only before a new "<index>:" token so labels containing commas like "0:L,R" or "0:(−∞,+∞)" stay intact!
+        return pointers.split(Regex(",(?=\\s*\\d+\\s*:)"))
             .mapNotNull { entry ->
                 val parts = entry.split(":", limit = 2)
                 val idx = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: return@mapNotNull null

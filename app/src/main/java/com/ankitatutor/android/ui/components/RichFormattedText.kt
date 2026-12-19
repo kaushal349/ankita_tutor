@@ -171,17 +171,17 @@ private fun parseRichBlocks(raw: String): List<RichBlock> {
 
 internal fun cleanMath(input: String): String {
     var s = input
-    // Unwrap display & inline LaTeX delimiters
+    // Unwrap display & inline LaTeX delimiters (protecting currency amounts like $500 to $50)
     s = s.replace(Regex("""\$\$([\s\S]*?)\$\$""")) { it.groupValues[1].trim() }
     s = s.replace(Regex("""\\\[([\s\S]*?)\\\]""")) { it.groupValues[1].trim() }
     s = s.replace(Regex("""\\\((.*?)\\\)""")) { it.groupValues[1].trim() }
-    s = s.replace(Regex("""\$([^$\n]+)\$""")) { it.groupValues[1].trim() }
+    s = s.replace(Regex("""\$(?!\d[\d,.]*(?:\s|/|[kKmMbB]\b))([^$\n]+?)\$""")) { it.groupValues[1].trim() }
+
+    // Unwrap \text{...}, \mathrm{...}, \mathbf{...} completely (including matching closing brace!)
+    s = s.replace(Regex("""\\(?:text|mathrm|mathbf|operatorname)\{([^}]+)\}""")) { it.groupValues[1] }
 
     // LaTeX operators & math symbols -> crisp Unicode
     val replacements = listOf(
-        """\text{""" to "",
-        """\mathrm{""" to "",
-        """\mathbf{""" to "",
         """\log""" to "log",
         """\ln""" to "ln",
         """\min""" to "min",

@@ -27,8 +27,6 @@ class TutorRepository(private val context: Context) {
         coerceInputValues = true
     }
 
-    private val saveMutex = Mutex()
-
     private val progressFile: File
         get() = File(context.filesDir, PROGRESS_FILE_NAME)
 
@@ -60,7 +58,7 @@ class TutorRepository(private val context: Context) {
     }
 
     suspend fun saveProgress(progress: UserProgress) = withContext(Dispatchers.IO) {
-        saveMutex.withLock {
+        fileMutex.withLock {
             val tmp = File(context.filesDir, "$PROGRESS_FILE_NAME.${System.nanoTime()}.tmp")
             val serialized = json.encodeToString(progress)
             tmp.writeText(serialized)
@@ -147,15 +145,33 @@ class TutorRepository(private val context: Context) {
 
     suspend fun savePreparedLesson(topic: com.ankitatutor.android.data.model.TeacherTopic) =
         withContext(Dispatchers.IO) {
-            val file = File(preparedLessonDir(), "${topic.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.json")
-            file.writeText(json.encodeToString(topic))
+            fileMutex.withLock {
+                val safeName = "${topic.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.json"
+                val file = File(preparedLessonDir(), safeName)
+                val tmp = File(preparedLessonDir(), "$safeName.${System.nanoTime()}.tmp")
+                val serialized = json.encodeToString(topic)
+                tmp.writeText(serialized)
+                if (!tmp.renameTo(file)) {
+                    file.writeText(serialized)
+                    tmp.delete()
+                }
+            }
         }
 
     suspend fun savePendingTopic(topic: com.ankitatutor.android.data.model.TeacherTopic) =
         withContext(Dispatchers.IO) {
-            val dir = File(context.cacheDir, "prepboard_pending").apply { mkdirs() }
-            val file = File(dir, "${topic.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.json")
-            file.writeText(json.encodeToString(topic))
+            fileMutex.withLock {
+                val dir = File(context.cacheDir, "prepboard_pending").apply { mkdirs() }
+                val safeName = "${topic.id.replace(Regex("[^a-zA-Z0-9_-]"), "_")}.json"
+                val file = File(dir, safeName)
+                val tmp = File(dir, "$safeName.${System.nanoTime()}.tmp")
+                val serialized = json.encodeToString(topic)
+                tmp.writeText(serialized)
+                if (!tmp.renameTo(file)) {
+                    file.writeText(serialized)
+                    tmp.delete()
+                }
+            }
         }
 
     suspend fun loadPendingTopic(topicId: String): com.ankitatutor.android.data.model.TeacherTopic? =
@@ -192,6 +208,7 @@ class TutorRepository(private val context: Context) {
         }
 
     companion object {
+        val fileMutex = Mutex()
         private const val CURRICULUM_ASSET = "curriculum.json"
         private const val PROGRESS_FILE_NAME = "ankita_tutor_progress.json"
     }

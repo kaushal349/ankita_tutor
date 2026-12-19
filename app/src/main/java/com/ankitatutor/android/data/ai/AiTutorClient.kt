@@ -8,12 +8,15 @@ import com.ankitatutor.android.data.model.PaperAnnotation
 import com.ankitatutor.android.data.model.TeacherTopic
 import com.ankitatutor.android.data.model.UserProgress
 import com.ankitatutor.android.domain.AdaptiveEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -45,6 +48,8 @@ data class SimulatedStudentAudit(
     val beginnerScore: Int = rewardScore,
     val interviewerScore: Int = rewardScore,
     val redraftDirective: String = "",
+    val semanticConfidence: Int = rewardScore,
+    val missingCrucialConcepts: List<String> = emptyList(),
 )
 
 class AiRateLimitException(
@@ -167,6 +172,8 @@ class AiTutorClient(
             try {
                 val reply = call()
                 return@withContext Result.success(AiReplyResult(text = reply, provider = name))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 errors.add("$name: ${e.message ?: "Request failed"}")
             }
@@ -196,13 +203,16 @@ class AiTutorClient(
         maxOutputTokens: Int = 16384,
         jsonMode: Boolean = true,
     ): Result<AiReplyResult> = withContext(Dispatchers.IO) {
-        val isLowEndGemini = config.geminiModel.contains("lite", ignoreCase = true) ||
-            config.geminiModel.contains("2.0", ignoreCase = true) ||
-            config.geminiModel.contains("1.5", ignoreCase = true) ||
-            config.geminiModel.isBlank()
+        val premierAllowlist = setOf(
+            "gemini-helium",
+            "gemini-4-helium",
+            "gemini-4-hydrogen",
+            "gemini-4-carbon",
+            "gemini-4-neon",
+        )
         val premierGeminiList = buildList {
-            if (!isLowEndGemini && config.geminiModel !in listOf("gemini-helium", "gemini-4-hydrogen")) {
-                add(config.geminiModel) // e.g., paid gemini-4-carbon or gemini-4-neon if user explicitly configured it
+            if (config.geminiModel in premierAllowlist && config.geminiModel !in listOf("gemini-helium", "gemini-4-hydrogen")) {
+                add(config.geminiModel) // e.g., paid gemini-4-carbon or gemini-4-neon if explicitly configured
             }
             add("gemini-helium")
             add("gemini-4-hydrogen")
@@ -255,6 +265,8 @@ class AiTutorClient(
             try {
                 val reply = call()
                 return@withContext Result.success(AiReplyResult(text = reply, provider = name))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: AiRateLimitException) {
                 sawRateLimit = true
                 if (bestResetHint == null && !e.retryAfterHint.isNullOrBlank()) {
@@ -425,16 +437,11 @@ class AiTutorClient(
                 val bodyStr = resp.body?.string().orEmpty()
                 val root = runCatching { json.parseToJsonElement(bodyStr).jsonObject }.getOrNull()
                 if (!resp.isSuccessful) {
-                    val msg = root?.get("error")?.jsonObject?.get("message")?.jsonPrimitive?.content
+                    val msg = (root?.get("error")?.jsonObject?.get("message") as? JsonPrimitive)?.contentOrNull
                         ?: "HTTP ${resp.code}"
                     throw IllegalStateException(msg)
                 }
-                val parts = root?.get("candidates")?.jsonArray?.firstOrNull()
-                    ?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
-                    ?: JsonArray(emptyList())
-                val text = parts.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.content }
-                    .joinToString("")
-                    .trim()
+                val text = extractGeminiText(root)
                 if (text.isBlank()) throw IllegalStateException("Empty reply from Gemini Vision.")
                 AiReplyResult(text = text, provider = "Gemini Vision")
             }
@@ -459,138 +466,148 @@ class AiTutorClient(
                 IllegalStateException("Add a free Gemini API key in AI Tutor -> Keys to scan handwritten code with Gemini Vision."),
             )
         }
-        runCatching {
-            val encodedModel = URLEncoder.encode(config.geminiModel, "UTF-8")
-            val url = "${geminiBaseUrl.trimEnd('/')}/v1beta/models/$encodedModel:generateContent"
-            val prompt = """
-                You are a respectful, encouraging senior Java interview mentor grading a photographed handwritten solution for "$questionTitle" (Target pattern: $expectedPattern, Target complexity: $expectedComplexity).
-                ${languageAndToneInstruction(hinglish)}
-                Inspect the exact image carefully — check BOTH the Java code AND whether the learner explicitly wrote Time Complexity and Space Complexity on the notebook page. Return ONLY valid JSON matching this schema:
-                {
-                  "verdict": "alone" | "hint" | "failed",
-                  "score": 0-100 integer,
-                  "timeComplexity": "actual time complexity of written code, e.g. O(n)",
-                  "spaceComplexity": "actual space complexity of written code, e.g. O(n)",
-                  "timeComplexityWritten": true or false (true ONLY if time complexity is written on the page),
-                  "spaceComplexityWritten": true or false (true ONLY if space complexity is written on the page),
-                  "complexityPrompt": "If either timeComplexityWritten or spaceComplexityWritten is false, write 1 polite spoken sentence asking aloud for the missing complexity (obey language mode, zero markdown). Else empty string.",
-                  "spokenFeedback": "3 concise, respectful, encouraging spoken sentences (zero markdown, zero asterisks, zero slang) praising what worked and explaining any line-level correction.",
-                  "annotations": [
-                    { "yPercent": 12-88 integer, "type": "correct" | "warning" | "bug", "label": "short <=26 char margin mark", "fix": "corrected Java line or empty string" }
-                  ],
-                  "strengthTags": ["1 to 3 concise skill tags nailed"],
-                  "struggleTags": ["0 to 3 concise mistake/struggle tags if any"]
-                }
-            """.trimIndent()
+        val visionModels = buildList {
+            add(config.geminiModel)
+            val secondary = if (config.geminiModel == "gemini-helium") "gemini-4-hydrogen" else "gemini-helium"
+            add(secondary)
+        }.distinct()
+        var lastVisionErr: Exception? = null
+        for (visionModel in visionModels) {
+            try {
+                val encodedModel = URLEncoder.encode(visionModel, "UTF-8")
+                val url = "${geminiBaseUrl.trimEnd('/')}/v1beta/models/$encodedModel:generateContent"
+                val prompt = """
+                    You are a respectful, encouraging senior Java interview mentor grading a photographed handwritten solution for "$questionTitle" (Target pattern: $expectedPattern, Target complexity: $expectedComplexity).
+                    ${languageAndToneInstruction(hinglish)}
+                    Inspect the exact image carefully — check BOTH the Java code AND whether the learner explicitly wrote Time Complexity and Space Complexity on the notebook page. Return ONLY valid JSON matching this schema:
+                    {
+                      "verdict": "alone" | "hint" | "failed",
+                      "score": 0-100 integer,
+                      "timeComplexity": "actual time complexity of written code, e.g. O(n)",
+                      "spaceComplexity": "actual space complexity of written code, e.g. O(n)",
+                      "timeComplexityWritten": true or false (true ONLY if time complexity is written on the page),
+                      "spaceComplexityWritten": true or false (true ONLY if space complexity is written on the page),
+                      "complexityPrompt": "If either timeComplexityWritten or spaceComplexityWritten is false, write 1 polite spoken sentence asking aloud for the missing complexity (obey language mode, zero markdown). Else empty string.",
+                      "spokenFeedback": "3 concise, respectful, encouraging spoken sentences (zero markdown, zero asterisks, zero slang) praising what worked and explaining any line-level correction.",
+                      "annotations": [
+                        { "yPercent": 12-88 integer, "type": "correct" | "warning" | "bug", "label": "short <=26 char margin mark", "fix": "corrected Java line or empty string" }
+                      ],
+                      "strengthTags": ["1 to 3 concise skill tags nailed"],
+                      "struggleTags": ["0 to 3 concise mistake/struggle tags if any"]
+                    }
+                """.trimIndent()
 
-            val payload = buildJsonObject {
-                put(
-                    "contents",
-                    buildJsonArray {
-                        add(
-                            buildJsonObject {
-                                put("role", JsonPrimitive("user"))
-                                put(
-                                    "parts",
-                                    buildJsonArray {
-                                        add(buildJsonObject { put("text", JsonPrimitive(prompt)) })
-                                        add(
-                                            buildJsonObject {
-                                                put(
-                                                    "inlineData",
-                                                    buildJsonObject {
-                                                        put("mimeType", JsonPrimitive(mimeType))
-                                                        put("data", JsonPrimitive(imageBase64))
-                                                    },
-                                                )
-                                            },
-                                        )
-                                    },
-                                )
-                            },
-                        )
-                    },
-                )
-                put(
-                    "generationConfig",
-                    buildJsonObject {
-                        put("temperature", JsonPrimitive(0.25))
-                        put("maxOutputTokens", JsonPrimitive(4096))
-                        put("responseMimeType", JsonPrimitive("application/json"))
-                        if (isThinkingGeminiModel(config.geminiModel)) {
-                            put("thinkingConfig", buildJsonObject { put("thinkingLevel", JsonPrimitive("LOW")) })
-                        }
-                    },
-                )
-            }
-
-            val req = Request.Builder()
-                .url(url)
-                .header("Content-Type", "application/json")
-                .header("x-goog-api-key", config.geminiKey)
-                .post(payload.toString().toRequestBody(jsonMediaType))
-                .build()
-
-            httpClient.newCall(req).execute().use { resp ->
-                val bodyStr = resp.body?.string().orEmpty()
-                val root = runCatching { json.parseToJsonElement(bodyStr).jsonObject }.getOrNull()
-                if (!resp.isSuccessful) {
-                    val msg = root?.get("error")?.jsonObject?.get("message")?.jsonPrimitive?.content
-                        ?: "HTTP ${resp.code}"
-                    throw IllegalStateException(msg)
-                }
-                val parts = root?.get("candidates")?.jsonArray?.firstOrNull()
-                    ?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
-                    ?: JsonArray(emptyList())
-                val rawTxt = parts.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.content }
-                    .joinToString("")
-                    .trim()
-                val cleaned = rawTxt
-                    .replace(Regex("^```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
-                    .replace(Regex("\\s*```$"), "")
-                    .trim()
-                val jsonSlice = if (cleaned.startsWith("{")) cleaned else {
-                    val s = cleaned.indexOf('{')
-                    val e = cleaned.lastIndexOf('}')
-                    if (s >= 0 && e > s) cleaned.substring(s, e + 1) else cleaned
-                }
-                val obj = json.parseToJsonElement(jsonSlice).jsonObject
-                val verdictRaw = obj["verdict"]?.jsonPrimitive?.contentOrNull ?: "hint"
-                val verdict = if (verdictRaw in listOf("alone", "hint", "failed")) verdictRaw else "hint"
-                val score = obj["score"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(0, 100)
-                    ?: when (verdict) { "alone" -> 90; "hint" -> 65; else -> 40 }
-                val tcWritten = obj["timeComplexityWritten"]?.jsonPrimitive?.contentOrNull?.lowercase()?.toBooleanStrictOrNull() ?: true
-                val scWritten = obj["spaceComplexityWritten"]?.jsonPrimitive?.contentOrNull?.lowercase()?.toBooleanStrictOrNull() ?: true
-                val anns = (obj["annotations"] as? JsonArray).orEmpty().take(4).mapNotNull { el ->
-                    val a = el as? JsonObject ?: return@mapNotNull null
-                    PaperAnnotation(
-                        yPercent = a["yPercent"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(10, 88) ?: 40,
-                        type = a["type"]?.jsonPrimitive?.contentOrNull ?: "warning",
-                        label = a["label"]?.jsonPrimitive?.contentOrNull.orEmpty().take(28),
-                        fix = a["fix"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                val payload = buildJsonObject {
+                    put(
+                        "contents",
+                        buildJsonArray {
+                            add(
+                                buildJsonObject {
+                                    put("role", JsonPrimitive("user"))
+                                    put(
+                                        "parts",
+                                        buildJsonArray {
+                                            add(buildJsonObject { put("text", JsonPrimitive(prompt)) })
+                                            add(
+                                                buildJsonObject {
+                                                    put(
+                                                        "inlineData",
+                                                        buildJsonObject {
+                                                            put("mimeType", JsonPrimitive(mimeType))
+                                                            put("data", JsonPrimitive(imageBase64))
+                                                        },
+                                                    )
+                                                },
+                                            )
+                                        },
+                                    )
+                                },
+                            )
+                        },
+                    )
+                    put(
+                        "generationConfig",
+                        buildJsonObject {
+                            put("temperature", JsonPrimitive(0.25))
+                            put("maxOutputTokens", JsonPrimitive(4096))
+                            put("responseMimeType", JsonPrimitive("application/json"))
+                            if (isThinkingGeminiModel(visionModel)) {
+                                put("thinkingConfig", buildJsonObject { put("thinkingLevel", JsonPrimitive("LOW")) })
+                            }
+                        },
                     )
                 }
-                val strengths = (obj["strengthTags"] as? JsonArray).orEmpty()
-                    .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { s -> s.isNotBlank() } }
-                val struggles = (obj["struggleTags"] as? JsonArray).orEmpty()
-                    .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { s -> s.isNotBlank() } }
-                AnnotatedPaperReview(
-                    verdict = verdict,
-                    score = score,
-                    timeComplexity = obj["timeComplexity"]?.jsonPrimitive?.contentOrNull ?: expectedComplexity,
-                    spaceComplexity = obj["spaceComplexity"]?.jsonPrimitive?.contentOrNull ?: "O(n)",
-                    timeComplexityWritten = tcWritten,
-                    spaceComplexityWritten = scWritten,
-                    complexityPrompt = obj["complexityPrompt"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                    spokenFeedback = obj["spokenFeedback"]?.jsonPrimitive?.contentOrNull
-                        ?: "Nice attempt! Review the highlighted marks on your notebook photo.",
-                    annotations = anns,
-                    strengthTags = strengths,
-                    struggleTags = struggles,
-                    provider = "Gemini Vision",
-                )
+
+                val req = Request.Builder()
+                    .url(url)
+                    .header("Content-Type", "application/json")
+                    .header("x-goog-api-key", config.geminiKey)
+                    .post(payload.toString().toRequestBody(jsonMediaType))
+                    .build()
+
+                httpClient.newCall(req).execute().use { resp ->
+                    val bodyStr = resp.body?.string().orEmpty()
+                    val root = runCatching { json.parseToJsonElement(bodyStr).jsonObject }.getOrNull()
+                    if (!resp.isSuccessful) {
+                        val msg = (root?.get("error")?.jsonObject?.get("message") as? JsonPrimitive)?.contentOrNull
+                            ?: "HTTP ${resp.code}"
+                        throw IllegalStateException("HTTP ${resp.code}: $msg")
+                    }
+                    val rawTxt = extractGeminiText(root)
+                    val cleaned = rawTxt
+                        .replace(Regex("^```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
+                        .replace(Regex("\\s*```$"), "")
+                        .trim()
+                    val jsonSlice = if (cleaned.startsWith("{")) cleaned else {
+                        val s = cleaned.indexOf('{')
+                        val e = cleaned.lastIndexOf('}')
+                        if (s >= 0 && e > s) cleaned.substring(s, e + 1) else cleaned
+                    }
+                    val obj = json.parseToJsonElement(jsonSlice).jsonObject
+                    val verdictRaw = safeStr(obj["verdict"]) ?: "hint"
+                    val verdict = if (verdictRaw in listOf("alone", "hint", "failed")) verdictRaw else "hint"
+                    val score = safeStr(obj["score"])?.toIntOrNull()?.coerceIn(0, 100)
+                        ?: when (verdict) { "alone" -> 90; "hint" -> 65; else -> 40 }
+                    val tcWritten = safeStr(obj["timeComplexityWritten"])?.lowercase()?.toBooleanStrictOrNull() ?: true
+                    val scWritten = safeStr(obj["spaceComplexityWritten"])?.lowercase()?.toBooleanStrictOrNull() ?: true
+                    val anns = (obj["annotations"] as? JsonArray).orEmpty().take(4).mapNotNull { el ->
+                        val a = el as? JsonObject ?: return@mapNotNull null
+                        PaperAnnotation(
+                            yPercent = safeStr(a["yPercent"])?.toIntOrNull()?.coerceIn(10, 88) ?: 40,
+                            type = safeStr(a["type"]) ?: "warning",
+                            label = safeStr(a["label"]).orEmpty().take(28),
+                            fix = safeStr(a["fix"]).orEmpty(),
+                        )
+                    }
+                    val strengths = (obj["strengthTags"] as? JsonArray).orEmpty()
+                        .mapNotNull { safeStr(it)?.takeIf { s -> s.isNotBlank() } }
+                    val struggles = (obj["struggleTags"] as? JsonArray).orEmpty()
+                        .mapNotNull { safeStr(it)?.takeIf { s -> s.isNotBlank() } }
+                    return@withContext Result.success(
+                        AnnotatedPaperReview(
+                            verdict = verdict,
+                            score = score,
+                            timeComplexity = safeStr(obj["timeComplexity"]) ?: expectedComplexity,
+                            spaceComplexity = safeStr(obj["spaceComplexity"]) ?: "O(n)",
+                            timeComplexityWritten = tcWritten,
+                            spaceComplexityWritten = scWritten,
+                            complexityPrompt = safeStr(obj["complexityPrompt"]).orEmpty(),
+                            spokenFeedback = safeStr(obj["spokenFeedback"])
+                                ?: "Nice attempt! Review the highlighted marks on your notebook photo.",
+                            annotations = anns,
+                            strengthTags = strengths,
+                            struggleTags = struggles,
+                            provider = "Gemini Vision ($visionModel)",
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastVisionErr = e
             }
         }
+        Result.failure(lastVisionErr ?: IllegalStateException("Gemini Vision request failed."))
     }
 
     /**
@@ -640,7 +657,7 @@ class AiTutorClient(
                 IllegalStateException("Gemini API key required for Gemini 3.8 neural TTS."),
             )
         }
-        runCatching {
+        try {
             val spokenText = normalizeForSpeech(rawText)
             val style = buildString {
                 append(config.tutorStyle)
@@ -651,8 +668,13 @@ class AiTutorClient(
                 }
             }
             val cacheFile = ttsCacheFile(config.geminiTtsModel, config.tutorVoice, style, spokenText)
-            if (cacheFile != null && cacheFile.exists() && cacheFile.length() > 0) {
-                return@runCatching cacheFile.readBytes()
+            if (cacheFile != null && cacheFile.exists() && cacheFile.length() >= 12) {
+                val cached = cacheFile.readBytes()
+                if (cached.size >= 4 && cached[0] == 'R'.code.toByte() && cached[1] == 'I'.code.toByte() && cached[2] == 'F'.code.toByte() && cached[3] == 'F'.code.toByte()) {
+                    return@withContext Result.success(cached)
+                } else {
+                    runCatching { cacheFile.delete() }
+                }
             }
             val backupModel = if (config.geminiTtsModel == "gemini-3.8-flash-lite-tts") {
                 "gemini-3.8-flash-tts"
@@ -667,19 +689,30 @@ class AiTutorClient(
                     cacheFile?.let { file ->
                         runCatching {
                             file.parentFile?.mkdirs()
-                            file.writeBytes(wavBytes)
+                            val tmp = java.io.File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
+                            tmp.writeBytes(wavBytes)
+                            if (!tmp.renameTo(file)) {
+                                file.writeBytes(wavBytes)
+                                tmp.delete()
+                            }
                         }
                     }
-                    return@runCatching wavBytes
+                    return@withContext Result.success(wavBytes)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     lastError = e
-                    val isRateLimit = (e.message ?: "").contains("429") ||
-                        (e.message ?: "").contains("rate limit", ignoreCase = true) ||
-                        (e.message ?: "").contains("quota", ignoreCase = true)
-                    if (!isRateLimit) throw e
+                    val msg = e.message ?: ""
+                    val canFallback = msg.contains("429") || msg.contains("503") || msg.contains("500") || msg.contains("404") ||
+                        msg.contains("rate limit", ignoreCase = true) || msg.contains("quota", ignoreCase = true)
+                    if (!canFallback) throw e
                 }
             }
-            throw lastError ?: IllegalStateException("All Gemini TTS models rate-limited.")
+            Result.failure(lastError ?: IllegalStateException("All Gemini TTS models rate-limited."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
@@ -851,10 +884,7 @@ class AiTutorClient(
                 .replace("""\rightarrow""", " goes to ")
                 .replace("""\times""", " times ")
                 .replace("""\infty""", " infinity ")
-                .replace(Regex("[*`#✓✗]"), " ")
-                .replace(Regex("txn_(\\d+)", RegexOption.IGNORE_CASE), "transaction $1")
-
-            // Big-O expressions (specific complex forms first, then generic fallback)
+            // Big-O expressions (specific complex forms first, BEFORE stripping '*')
             s = s.replace(Regex("""O\(\s*\(V\s*\+\s*E\)\s*log\s*V\s*\)""", RegexOption.IGNORE_CASE), "Big O of V plus E times log V")
                 .replace(Regex("""O\(\s*V\s*[·*×]\s*E\s*\)""", RegexOption.IGNORE_CASE), "Big O of V times E")
                 .replace(Regex("""O\(\s*E\s*log\s*E\s*\)""", RegexOption.IGNORE_CASE), "Big O of E log E")
@@ -870,6 +900,8 @@ class AiTutorClient(
                 .replace(Regex("""O\(\s*min\([^)]+\)\s*\)""", RegexOption.IGNORE_CASE), "Big O of minimum of n and character set size")
                 .replace("O(α(V))", "nearly constant amortized time")
                 .replace(Regex("""\bO\(([^()]{1,24})\)""")) { "Big O of ${it.groupValues[1]}" }
+                .replace(Regex("[*`#✓✗]"), " ")
+                .replace(Regex("txn_(\\d+)", RegexOption.IGNORE_CASE), "transaction $1")
 
             // Powers of 10 and variable exponents (both Unicode superscripts and ASCII ^)
             val superMap = mapOf('⁰' to "0", '¹' to "1", '²' to "2", '³' to "3", '⁴' to "4", '⁵' to "5", '⁶' to "6", '⁷' to "7", '⁸' to "8", '⁹' to "9", 'ⁿ' to "n")
@@ -960,40 +992,53 @@ class AiTutorClient(
         } else {
             ""
         }
+        val depthTarget = topicDepthProfile(baseTopic)
         val prompt = """
             You are the Core Lesson Authoring Engine for PrepBoard, blending Aditya Bhargava's *Grokking Algorithms*
             (story-first everyday analogies, visual diagrams, zero upfront jargon) with Jeff Erickson's *Algorithms*
-            (rigorous intuition, invariants, and proof-by-example) and a warm, calm Indian classroom mentor style.
+            (rigorous intuition, invariants, preconditions, and proof-by-example) and a warm, calm Indian classroom mentor style.
 
-            Expand the topic "${baseTopic.title}" (Pillar: ${baseTopic.pillar}) into a deep, interactive masterclass.
+            Expand the topic "${baseTopic.title}" (Pillar: ${baseTopic.pillar}) into a COMPREHENSIVE, TEXTBOOK-DEPTH MASTERCLASS.
+            ADAPTIVE TOPIC DEPTH PROFILE: $depthTarget
             $replayBlock
             $redraftBlock
-            CRITICAL RULES:
+            CRITICAL SEMANTIC COMPLETENESS & PRECONDITION RULES (ZERO OMISSIONS!):
+            - NEVER skip mandatory preconditions, assumptions, or failure conditions when giving an example!
+              * Example: If explaining O(log n) or Binary Search, you MUST explicitly state the precondition that the data MUST be sorted (or satisfy a monotonic predicate) and explain what breaks if it is unsorted.
+              * Example: If explaining Dijkstra's, explicitly state non-negative edge weights; for Sliding Window, state the monotonic expand/shrink property; for HashMap, state equals/hashCode & worst-case O(n) collisions; for DP, state optimal substructure + overlapping subproblems; for MySQL indexes, state leftmost prefix + cardinality; for Spring @Transactional, state proxy self-invocation trap.
             - ALL visible text fields (`useCaseEn`, `step1Title`, `step1Body`, `step2Title`, `step2Body`, `frames[].caption`, `frames[].note`) MUST be 100% clean, crisp English (ZERO Hindi/Devanagari script in visible fields).
-            - Build everyday context FIRST before mentioning technical terms or code.
-            - Provide 6 to 8 progressive whiteboard visual frames (`kind`: "row" | "stack" | "tree" | "graph" | "grid" | "flow"), each with 2-5 concise `items`, `highlighted` indices, `done` indices, `pointers` (e.g. "0:L,3:R"), English `caption` & `note`, AND `speechHi` (warm conversational Hindi/Hinglish spoken narration in Devanagari+English for natural Indian TTS audio ONLY).
+            - Build real-world engineering context FIRST (exact scale numbers like n = 10^6, latency budgets in ms, why naive fails) BEFORE dropping jargon or code.
+            - Provide progressive whiteboard visual frames matching the Adaptive Topic Depth Profile above (`kind`: "row" | "stack" | "tree" | "graph" | "grid" | "flow"):
+              * Opening frames: Real-world story + naive brute-force bottleneck with concrete numbers + MANDATORY PRECONDITIONS
+              * Middle frames: Core intuition & step-by-step dry run showing exact pointer/state transitions and the key invariant
+              * Edge-case frames: Tricky edge cases (unsorted/invalid input, empty, single item, duplicates, overflow, cycle/negative edge) traced step-by-step
+              * Implementation frames: Worked Java DSA Problem #1 and #2 visual dry run + exact Time & Space Big-O derivation
+              * Closing frames: Production engineering trade-offs, interview follow-ups & memory cheatsheet
+            - Each frame MUST have 2-6 concise `items`, `highlighted`/`done`/`dimmed` indices, `pointers` (string like "0:L,3:R"), a rich 2-3 sentence English `caption`, a crisp `note`, AND `speechHi` (warm conversational Indian-teacher spoken narration in Devanagari+English for audio ONLY — 2-3 natural unhurried sentences per slide!).
+            - `step1Body` MUST be a thorough, multi-paragraph textbook breakdown (400-650 words): intuition, mandatory preconditions & when the technique does NOT apply, why naive breaks, exact invariant proof-by-example, naive vs optimal comparison, and common misconceptions.
+            - `step2Body` MUST be an interview-grade Java & DSA Implementation Guide (500-850 words) containing **2 complete runnable Java methods** (with clean ```java code blocks, line-by-line reasoning, Time & Space Big-O derivation, edge-case checks, and 2 senior interviewer follow-up traps!).
             - Return ONLY valid JSON matching this exact schema:
             {
-              "useCaseEn": "2-3 sentence relatable everyday story & why naive approach hurts before naming jargon",
-              "useCaseSpeechHi": "Warm conversational Indian-teacher spoken intro for audio only",
-              "step1Title": "Intuitive concept title",
-              "step1Body": "Rich, unhurried English explanation building intuition step by step with concrete numbers",
-              "animationTitle": "Visual whiteboard title",
+              "useCaseEn": "2 rich paragraphs: relatable everyday & production story showing exact scale pain before naming jargon",
+              "useCaseSpeechHi": "Warm 4-5 sentence conversational Indian-teacher spoken intro for audio only",
+              "step1Title": "Deep Concept & Invariant Breakdown",
+              "step1Body": "400-600 word rich English textbook chapter with concrete numbers, invariant proof, comparison, and misconceptions",
+              "animationTitle": "30-Minute Whiteboard Walkthrough",
               "animationKind": "row|stack|tree|graph|grid|flow",
               "frames": [
                 {
-                  "caption": "Clear 1-2 sentence English visual explanation",
+                  "caption": "Detailed 2-3 sentence English visual explanation of this step",
                   "items": ["item1", "item2", "item3"],
                   "highlighted": [0],
                   "done": [],
                   "dimmed": [],
                   "pointers": "0:start",
-                  "note": "Key takeaway",
-                  "speechHi": "Natural Indian-teacher spoken audio for this frame"
+                  "note": "Key takeaway or Big-O insight",
+                  "speechHi": "Warm 2-3 sentence Indian-teacher spoken narration for this slide"
                 }
               ],
-              "step2Title": "Java Implementation & Interview Depth",
-              "step2Body": "Thorough English walkthrough of Java implementation idioms, edge cases, and trade-offs across 2-3 DSA problems"
+              "step2Title": "Java Implementations, Edge Cases & Interview Depth",
+              "step2Body": "500-800 word English guide with 2 complete Java DSA solutions, Time/Space Big-O proofs, edge cases, and interviewer follow-ups"
             }
         """.trimIndent()
         val sys = "You are a master computer science textbook author and Indian software engineering teacher. Output strictly valid JSON with 100% English visible text."
@@ -1008,46 +1053,52 @@ class AiTutorClient(
                 if (s >= 0 && e > s) cleaned.substring(s, e + 1) else cleaned
             }
             val obj = json.parseToJsonElement(slice).jsonObject
+            val devRe = Regex("[\u0900-\u097F]")
+            fun safeEnStr(el: JsonElement?, fallback: String): String {
+                val cand = safeStr(el)?.trim().orEmpty()
+                return if (cand.isNotBlank() && !devRe.containsMatchIn(cand)) cand else fallback
+            }
             val parsedFrames = (obj["frames"] as? JsonArray).orEmpty().mapNotNull { el ->
                 val f = el as? JsonObject ?: return@mapNotNull null
                 val items = (f["items"] as? JsonArray).orEmpty()
-                    .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { s -> s.isNotBlank() } }
+                    .mapNotNull { safeStr(it)?.takeIf { s -> s.isNotBlank() && !devRe.containsMatchIn(s) } }
                 if (items.isEmpty()) return@mapNotNull null
                 com.ankitatutor.android.data.model.AnimationFrame(
-                    caption = f["caption"]?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { "Step visual" },
+                    caption = safeEnStr(f["caption"], "Step visual"),
                     items = items.take(6),
-                    highlighted = (f["highlighted"] as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull?.toIntOrNull() },
-                    done = (f["done"] as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull?.toIntOrNull() },
-                    dimmed = (f["dimmed"] as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull?.toIntOrNull() },
-                    pointers = f["pointers"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                    note = f["note"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                    speechHi = f["speechHi"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    highlighted = (f["highlighted"] as? JsonArray).orEmpty().mapNotNull { safeStr(it)?.toIntOrNull() },
+                    done = (f["done"] as? JsonArray).orEmpty().mapNotNull { safeStr(it)?.toIntOrNull() },
+                    dimmed = (f["dimmed"] as? JsonArray).orEmpty().mapNotNull { safeStr(it)?.toIntOrNull() },
+                    pointers = safePointers(f["pointers"]),
+                    note = safeEnStr(f["note"], ""),
+                    speechHi = safeStr(f["speechHi"]).orEmpty(),
                 )
             }
             val newAnim = if (parsedFrames.size >= 3) {
                 com.ankitatutor.android.data.model.AnimationSpec(
-                    title = obj["animationTitle"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.animation.title }
-                        ?: baseTopic.animation.title,
-                    kind = obj["animationKind"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.animation.kind }
+                    title = safeEnStr(obj["animationTitle"], baseTopic.animation.title),
+                    kind = safeStr(obj["animationKind"])?.lowercase()?.takeIf { it in setOf("row", "stack", "tree", "graph", "grid", "flow") }
                         ?: baseTopic.animation.kind,
                     frames = parsedFrames,
                 )
             } else {
                 baseTopic.animation
             }
-            val s1Body = obj["step1Body"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.step1.body } ?: baseTopic.step1.body
-            val s2Body = obj["step2Body"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.step2.body } ?: baseTopic.step2.body
+            val s1Body = safeEnStr(obj["step1Body"], baseTopic.step1.body)
+            val s2Body = safeEnStr(obj["step2Body"], baseTopic.step2.body)
+            val useCaseClean = safeEnStr(obj["useCaseEn"], baseTopic.useCaseEn)
             baseTopic.copy(
-                useCaseEn = obj["useCaseEn"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.useCaseEn } ?: baseTopic.useCaseEn,
-                useCaseSpeechHi = obj["useCaseSpeechHi"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.useCaseSpeechHi } ?: baseTopic.useCaseSpeechHi,
+                useCaseEn = useCaseClean,
+                useCaseHi = useCaseClean,
+                useCaseSpeechHi = safeStr(obj["useCaseSpeechHi"])?.ifBlank { baseTopic.useCaseSpeechHi } ?: baseTopic.useCaseSpeechHi,
                 step1 = baseTopic.step1.copy(
-                    title = obj["step1Title"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.step1.title } ?: baseTopic.step1.title,
+                    title = safeEnStr(obj["step1Title"], baseTopic.step1.title),
                     body = s1Body,
                     hinglish = s1Body,
                 ),
                 animation = newAnim,
                 step2 = baseTopic.step2.copy(
-                    title = obj["step2Title"]?.jsonPrimitive?.contentOrNull?.ifBlank { baseTopic.step2.title } ?: baseTopic.step2.title,
+                    title = safeEnStr(obj["step2Title"], baseTopic.step2.title),
                     body = s2Body,
                     hinglish = s2Body,
                 ),
@@ -1073,10 +1124,12 @@ class AiTutorClient(
         } else {
             ""
         }
-        val prompt = """
-            You are running a Dual-Persona Pre-Flight QC pass (inspired by openpilot 1.0's world-model RL recovery loop) on a draft PrepBoard lesson for "${draftTopic.title}".
+            val depthTarget = topicDepthProfile(draftTopic)
+            val prompt = """
+            You are running a Dual-Persona + Semantic Coverage Pre-Flight QC pass (inspired by openpilot 1.0's world-model RL verification loop) on a draft PrepBoard lesson for "${draftTopic.title}".
+            ADAPTIVE TOPIC DEPTH PROFILE: $depthTarget
             $replayNote
-            DRAFT LESSON:
+            DRAFT LESSON (${draftTopic.animation.frames.size} frames):
             - Intro Story: ${draftTopic.useCaseEn}
             - Step 1 (${draftTopic.step1.title}): ${draftTopic.step1.body}
             - Step 2 (${draftTopic.step2.title}): ${draftTopic.step2.body}
@@ -1085,25 +1138,32 @@ class AiTutorClient(
             - Recovery Analogy (if wrong): ${draftTopic.check.altBody}
             - Core Memory Anchor: ${draftTopic.check.simple}
 
-            EVALUATE WITH TWO PERSONAS AGAINST THIS REWARD RUBRIC (0-100):
+            STEP A — SEMANTIC COMPLETENESS ANALYSIS (CRITICAL!):
+            First list the 5 to 7 NON-NEGOTIABLE crucial prerequisites, preconditions, invariants, failure modes, and interview essentials that ANY authoritative lesson on "${draftTopic.title}" MUST teach explicitly (for example: for O(log n)/Binary Search -> "input must be sorted or monotonic"; for Dijkstra -> "non-negative edge weights"; for HashMap -> "equals/hashCode contract & O(n) worst-case collisions").
+            Check whether the draft ACTUALLY explains EACH one explicitly — do NOT give credit if it's only implied!
+            Put every missed or vague precondition/concept into `missingCrucialConcepts`, and compute `semanticConfidence` (0-100) = round(100 * covered / total).
+
+            STEP B — DUAL-PERSONA RUBRIC (0-100):
             Persona A (First-Time Struggling Beginner — beginnerScore 0-100):
             1) Does the intro build everyday story context BEFORE dropping jargon?
             2) Is every visible sentence 100% clean English (ZERO Hindi/Devanagari script)?
             3) If a student misses the cross-question, is the recovery analogy genuinely simpler and different?
             Persona B (Strict FAANG Java Interviewer — interviewerScore 0-100):
-            4) Are time/space invariants, edge cases, and Java idioms accurate and interview-ready?
+            4) DEPTH & COMPLETENESS GATE: Does this lesson meet its Adaptive Topic Depth Profile (>= 10 frames, concrete numerical traces, explicit preconditions, 2 complete Java solutions, rigorous Time/Space Big-O proofs)? If shallow (< 10 frames) OR any crucial precondition is missing (`missingCrucialConcepts` non-empty), cap `interviewerScore` <= 72 and `rewardScore` <= 76 so Stage 2b rewrites it completely!
             5) Does it proactively guard against the learner's recurring blind spots (if listed above)?
 
-            Set rewardScore = average of beginnerScore and interviewerScore (0-100).
-            If rewardScore < 85, write a specific 2-sentence redraftDirective explaining exactly what Stage 2b must rewrite.
+            Set `rewardScore` = min(average(beginnerScore, interviewerScore, semanticConfidence), 76 if missingCrucialConcepts is non-empty else 100).
+            If rewardScore < 85 or missingCrucialConcepts is non-empty, write a sharp `redraftDirective` telling Stage 2b every exact precondition/depth gap to add.
 
             Return ONLY valid JSON:
             {
               "beginnerScore": 0-100 integer,
               "interviewerScore": 0-100 integer,
+              "semanticConfidence": 0-100 integer,
               "rewardScore": 0-100 integer,
-              "redraftDirective": "Specific rewrite instructions if rewardScore < 85, else empty string",
-              "fixesApplied": ["1 to 3 concise improvements made after simulating beginner + interviewer"],
+              "missingCrucialConcepts": ["exact missing precondition, edge case, or concept (empty array if 100% covered)"],
+              "redraftDirective": "Specific rewrite instructions if rewardScore < 85 or any crucial concept is missing, else empty string",
+              "fixesApplied": ["1 to 3 concise improvements made after semantic + dual-persona audit"],
               "improvedUseCaseEn": "Tighter, warmer story-first everyday context in 100% English (or keep if already great)",
               "improvedAltBody": "Genuinely simpler everyday recovery analogy in 100% English if a student gets stuck",
               "improvedSimple": "1-sentence crystal-clear memory anchor in 100% English",
@@ -1122,16 +1182,20 @@ class AiTutorClient(
                 if (s >= 0 && e > s) cleaned.substring(s, e + 1) else cleaned
             }
             val obj = json.parseToJsonElement(slice).jsonObject
-            val score = obj["rewardScore"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(40, 100) ?: 88
-            val begScore = obj["beginnerScore"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(40, 100) ?: score
-            val intScore = obj["interviewerScore"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(40, 100) ?: score
-            val redraftDir = obj["redraftDirective"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val score = safeStr(obj["rewardScore"])?.toIntOrNull()?.coerceIn(40, 100) ?: 88
+            val begScore = safeStr(obj["beginnerScore"])?.toIntOrNull()?.coerceIn(40, 100) ?: score
+            val intScore = safeStr(obj["interviewerScore"])?.toIntOrNull()?.coerceIn(40, 100) ?: score
+            val semConf = safeStr(obj["semanticConfidence"])?.toIntOrNull()?.coerceIn(40, 100) ?: score
+            val missingConcepts = (obj["missingCrucialConcepts"] as? JsonArray).orEmpty()
+                .mapNotNull { safeStr(it)?.trim()?.takeIf { s -> s.isNotBlank() } }
+                .take(6)
+            val redraftDir = safeStr(obj["redraftDirective"])?.trim().orEmpty()
             val fixes = (obj["fixesApplied"] as? JsonArray).orEmpty()
-                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { s -> s.isNotBlank() } }
+                .mapNotNull { safeStr(it)?.takeIf { s -> s.isNotBlank() } }
                 .take(3)
             val devRe = Regex("[\u0900-\u097F]")
             fun safeEn(key: String, fallback: String): String {
-                val cand = obj[key]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val cand = safeStr(obj[key])?.trim().orEmpty()
                 return if (cand.isNotBlank() && !devRe.containsMatchIn(cand)) cand else fallback
             }
             val patched = draftTopic.copy(
@@ -1147,13 +1211,17 @@ class AiTutorClient(
                     altExample = safeEn("improvedTypedAltExample", draftTopic.typed.altExample),
                 ),
             )
+            // Enforce hard semantic gate in code too: missing crucial concepts cap overall score <= 78
+            val gatedScore = if (missingConcepts.isNotEmpty()) score.coerceAtMost(78) else score
             SimulatedStudentAudit(
-                rewardScore = score,
+                rewardScore = gatedScore,
                 patchedTopic = patched,
-                fixesApplied = fixes.ifEmpty { listOf("Verified story-first context & recovery analogies") },
+                fixesApplied = fixes.ifEmpty { listOf("Verified preconditions, story-first context & recovery analogies") },
                 beginnerScore = begScore,
                 interviewerScore = intScore,
                 redraftDirective = redraftDir,
+                semanticConfidence = semConf,
+                missingCrucialConcepts = missingConcepts,
             )
         }
     }
@@ -1303,6 +1371,43 @@ class AiTutorClient(
         else -> "${(secs + 3599) / 3600} hr"
     }
 
+    /**
+     * Adaptive Per-Topic Depth Profile so broad/foundational topics get deeper multi-part coverage
+     * (14-16 frames + 6-8 mandatory preconditions/invariants) while focused atomic patterns get
+     * razor-sharp 10-12 frame mastery focused on preconditions & boundary traps.
+     */
+    private fun topicDepthProfile(topic: TeacherTopic): String {
+        val s = "${topic.id} ${topic.title} ${topic.pillar}".lowercase()
+        val isBroad = Regex("big-o|bigo|complex|dp|dynamic|graph|dijkstra|mst|system|spring|mysql|sql|concurren|thread|k8s|payment|tree|recursion|divide").containsMatchIn(s)
+        return if (isBroad) {
+            "TIER 1 DEEP ARCHITECTURE / BROAD PILLAR -> Author 14 to 16 progressive whiteboard frames, 6-8 explicitly stated preconditions/invariants/failure modes, 2-3 complete Java/production examples, and full asymptotic + operational trade-off analysis."
+        } else {
+            "TIER 2 FOCUSED TECHNIQUE / DATA STRUCTURE -> Author 10 to 12 laser-sharp whiteboard frames, 5-6 explicitly stated preconditions (e.g. sorted/monotonic/collision/boundary requirements) & off-by-one edge cases, 2 complete Java solutions, and crisp Time/Space proofs."
+        }
+    }
+
+    private fun safeStr(el: JsonElement?): String? = (el as? JsonPrimitive)?.contentOrNull
+
+    private fun safePointers(el: JsonElement?): String = when (el) {
+        is JsonPrimitive -> el.contentOrNull.orEmpty()
+        is JsonObject -> el.entries.mapNotNull { (k, v) ->
+            val vStr = (v as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            if (vStr.isNotBlank()) "$k:$vStr" else null
+        }.joinToString(",")
+        else -> ""
+    }
+
+    private fun extractGeminiText(root: JsonObject?): String {
+        val parts = root?.get("candidates")?.jsonArray?.firstOrNull()
+            ?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
+            ?: JsonArray(emptyList())
+        return parts.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            if ((obj["thought"] as? JsonPrimitive)?.booleanOrNull == true) return@mapNotNull null
+            (obj["text"] as? JsonPrimitive)?.contentOrNull
+        }.joinToString("").trim()
+    }
+
     private fun isThinkingGeminiModel(model: String): Boolean {
         val m = model.lowercase()
         return m.contains("helium") || m.contains("hydrogen") || m.contains("neon") ||
@@ -1374,19 +1479,14 @@ class AiTutorClient(
             val bodyStr = resp.body?.string().orEmpty()
             val root = runCatching { json.parseToJsonElement(bodyStr).jsonObject }.getOrNull()
             if (!resp.isSuccessful) {
-                val msg = root?.get("error")?.jsonObject?.get("message")?.jsonPrimitive?.content
+                val msg = (root?.get("error")?.jsonObject?.get("message") as? JsonPrimitive)?.contentOrNull
                     ?: "HTTP ${resp.code}"
                 if (resp.code == 429 || msg.contains("rate limit", ignoreCase = true) || msg.contains("quota", ignoreCase = true)) {
                     throw AiRateLimitException(msg, extractResetHint(resp, msg))
                 }
                 throw IllegalStateException(msg)
             }
-            val parts = root?.get("candidates")?.jsonArray?.firstOrNull()
-                ?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
-                ?: JsonArray(emptyList())
-            val text = parts.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.content }
-                .joinToString("")
-                .trim()
+            val text = extractGeminiText(root)
             if (text.isBlank()) throw IllegalStateException("Empty reply (possibly safety-filtered). Try rephrasing.")
             return text
         }
@@ -1396,7 +1496,7 @@ class AiTutorClient(
         config: AiKeyConfig,
         messages: List<ChatMessage>,
         systemPrompt: String,
-        maxOutputTokens: Int = 2048,
+        maxOutputTokens: Int = 4096,
     ): String {
         val url = "${groqBaseUrl.trimEnd('/')}/openai/v1/chat/completions"
 
@@ -1436,19 +1536,22 @@ class AiTutorClient(
             val bodyStr = resp.body?.string().orEmpty()
             val root = runCatching { json.parseToJsonElement(bodyStr).jsonObject }.getOrNull()
             if (!resp.isSuccessful) {
-                val msg = root?.get("error")?.jsonObject?.get("message")?.jsonPrimitive?.content
+                val msg = (root?.get("error")?.jsonObject?.get("message") as? JsonPrimitive)?.contentOrNull
                     ?: "HTTP ${resp.code}"
                 if (resp.code == 429 || msg.contains("rate limit", ignoreCase = true) || msg.contains("quota", ignoreCase = true)) {
                     throw AiRateLimitException(msg, extractResetHint(resp, msg))
                 }
                 throw IllegalStateException(msg)
             }
-            val rawText = root?.get("choices")?.jsonArray?.firstOrNull()
-                ?.jsonObject?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
+            val rawText = (root?.get("choices")?.jsonArray?.firstOrNull()
+                ?.jsonObject?.get("message")?.jsonObject?.get("content") as? JsonPrimitive)?.contentOrNull
                 ?.trim()
                 .orEmpty()
-            // Strip internal reasoning tags emitted by open-weight reasoning models (gpt-oss / qwen)
-            val text = rawText.replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "").trim()
+            // Strip closed AND unclosed internal reasoning tags emitted by open-weight reasoning models (gpt-oss / qwen)
+            val text = rawText
+                .replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("<think>[\\s\\S]*$", RegexOption.IGNORE_CASE), "")
+                .trim()
             if (text.isBlank()) throw IllegalStateException("Empty reply from Groq. Try again.")
             return text
         }
