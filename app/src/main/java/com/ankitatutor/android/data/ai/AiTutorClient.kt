@@ -104,10 +104,11 @@ class AiTutorClient(
         config: AiKeyConfig,
         messages: List<ChatMessage>,
         systemPrompt: String,
+        enableUrlContext: Boolean = false,
     ): Result<AiReplyResult> = withContext(Dispatchers.IO) {
         val providers = buildList {
             if (config.geminiKey.isNotBlank()) {
-                add("Gemini" to suspend { callGemini(config, messages, systemPrompt) })
+                add("Gemini" to suspend { callGemini(config, messages, systemPrompt, enableUrlContext) })
             }
             if (config.groqKey.isNotBlank()) {
                 add("Groq" to suspend { callGroq(config, messages, systemPrompt) })
@@ -537,6 +538,7 @@ class AiTutorClient(
             config = config,
             messages = listOf(ChatMessage(role = "user", text = prompt)),
             systemPrompt = buildSystemPrompt("Explaining external resource: $title ($url).", hinglish),
+            enableUrlContext = true,
         )
     }
 
@@ -544,11 +546,10 @@ class AiTutorClient(
         config: AiKeyConfig,
         messages: List<ChatMessage>,
         systemPrompt: String,
+        enableUrlContext: Boolean = false,
     ): String {
         val encodedModel = URLEncoder.encode(config.geminiModel, "UTF-8")
         val url = "${geminiBaseUrl.trimEnd('/')}/v1beta/models/$encodedModel:generateContent"
-        val hasExternalUrl = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
-            .containsMatchIn(messages.lastOrNull()?.text.orEmpty())
 
         val payload = buildJsonObject {
             put(
@@ -570,7 +571,7 @@ class AiTutorClient(
                     }
                 },
             )
-            if (hasExternalUrl) {
+            if (enableUrlContext) {
                 put(
                     "tools",
                     buildJsonArray {

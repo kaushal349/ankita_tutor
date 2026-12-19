@@ -21,6 +21,13 @@ data class VoiceState(
     val speechAvailable: Boolean = true,
 )
 
+private data class PendingSpeech(
+    val text: String,
+    val hinglishMode: Boolean,
+    val rate: Float,
+    val onDone: (() -> Unit)?,
+)
+
 /**
  * On-device Android Speech-to-Text + Text-to-Speech manager.
  * Zero paid cloud APIs — runs natively via Android's built-in speech services.
@@ -34,41 +41,61 @@ class VoiceCoachManager(private val context: Context) {
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var activeUtteranceId: String? = null
+    private var pendingSpeech: PendingSpeech? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var onFinalTranscript: ((String) -> Unit)? = null
     private var onPartialTranscript: ((String) -> Unit)? = null
+    private var onMicError: ((String) -> Unit)? = null
+    private var onMicEnded: (() -> Unit)? = null
     private var onTtsDone: (() -> Unit)? = null
 
     init {
         tts = TextToSpeech(context.applicationContext) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
             if (ttsReady) {
-                selectBestNeuralVoice()
+                selectBestNeuralVoice(hinglishMode = true)
                 tts?.setSpeechRate(0.95f)
                 tts?.setPitch(1.02f)
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) = Unit
                     override fun onDone(utteranceId: String?) {
+                        if (utteranceId == null || utteranceId != activeUtteranceId) return
                         _state.value = _state.value.copy(isSpeaking = false)
-                        onTtsDone?.invoke()
+                        val cb = onTtsDone
+                        onTtsDone = null
+                        cb?.invoke()
                     }
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
+                        if (utteranceId != null && utteranceId != activeUtteranceId) return
                         _state.value = _state.value.copy(isSpeaking = false)
-                        onTtsDone?.invoke()
+                        val cb = onTtsDone
+                        onTtsDone = null
+                        cb?.invoke()
                     }
                     override fun onError(utteranceId: String?, errorCode: Int) {
+                        if (utteranceId != null && utteranceId != activeUtteranceId) return
                         _state.value = _state.value.copy(isSpeaking = false)
-                        onTtsDone?.invoke()
+                        val cb = onTtsDone
+                        onTtsDone = null
+                        cb?.invoke()
                     }
                 })
+                pendingSpeech?.let { pending ->
+                    pendingSpeech = null
+                    speak(pending.text, pending.hinglishMode, pending.rate, pending.onDone)
+                }
+            } else {
+                pendingSpeech?.onDone?.invoke()
+                pendingSpeech = null
             }
         }
     }
 
     /**
-     * Picks the highest-quality neural Indian voice available on the Android device
-     * (preferring Google Speech Services hi-IN / en-IN neural voices for authentic Hinglish).
+     * Picks the highest-quality local/neural voice available on the Android device.
+     * Strictly filters to English voices when hinglishMode == false (never leaks Hindi voice in English-Only).
      */
     fun selectBestNeuralVoice(hinglishMode: Boolean = true) {
         val engine = tts ?: return
@@ -76,26 +103,45 @@ class VoiceCoachManager(private val context: Context) {
         val preferred = voices
             .filter { v ->
                 val lang = v.locale.language.lowercase()
-                lang == "hi" || lang == "en"
+                if (hinglishMode) (lang == "hi" || lang == "en") else (lang == "en")
             }
             .sortedByDescending { v ->
                 var score = 0
                 val lang = v.locale.language.lowercase()
                 val country = v.locale.country.uppercase()
                 if (hinglishMode && lang == "hi" && country == "IN") score += 45
-                else if (lang == "en" && country == "IN") score += 38
-                else if (lang == "en" && (country == "US" || country == "GB")) score += 15
+                else if (lang == "en" && country == "IN") score += 40
+                else if (lang == "en" && (country == "US" || country == "GB")) score += 22
                 if (v.quality >= android.speech.tts.Voice.QUALITY_HIGH) score += 25
-                if (v.name.contains("network", ignoreCase = true) || v.name.contains("neural", ignoreCase = true)) score += 20
-                if (v.name.contains("hia", ignoreCase = true) || v.name.contains("hid", ignoreCase = true) || v.name.contains("ene", ignoreCase = true)) score += 12
+                if (!v.isNetworkConnectionRequired) score += 18 // Reliable offline playback
+                if (v.name.contains("neural", ignoreCase = true) || v.name.contains("local", ignoreCase = true)) score += 12
+                if (hinglishMode && (v.name.contains("hia", ignoreCase = true) || v.name.contains("hid", ignoreCase = true))) score += 10
+                if (!hinglishMode && (v.name.contains("ene", ignoreCase = true) || v.name.contains("en-in", ignoreCase = true))) score += 10
                 score
             }
             .firstOrNull()
         if (preferred != null) {
-            engine.voice = preferred
+            runCatching { engine.voice = preferred }
         } else {
-            engine.language = if (hinglishMode) Locale("hi", "IN") else Locale("en", "IN")
+            runCatching {
+                engine.language = if (hinglishMode) Locale("hi", "IN") else Locale("en", "IN")
+            }
         }
+    }
+
+    private fun chunkText(clean: String, maxLen: Int): List<String> {
+        if (clean.length <= maxLen) return listOf(clean)
+        val chunks = mutableListOf<String>()
+        var remaining = clean
+        while (remaining.length > maxLen) {
+            var cut = remaining.lastIndexOf(". ", maxLen)
+            if (cut < maxLen / 2) cut = remaining.lastIndexOf(' ', maxLen)
+            if (cut <= 0) cut = maxLen
+            chunks.add(remaining.substring(0, cut).trim())
+            remaining = remaining.substring(cut).trim()
+        }
+        if (remaining.isNotEmpty()) chunks.add(remaining)
+        return chunks
     }
 
     fun speak(
@@ -104,41 +150,71 @@ class VoiceCoachManager(private val context: Context) {
         rate: Float = 0.96f,
         onDone: (() -> Unit)? = null,
     ) {
-        if (!ttsReady || text.isBlank()) {
+        if (text.isBlank()) {
+            onDone?.invoke()
+            return
+        }
+        if (!ttsReady) {
+            // Queue once while TTS engine warms up so cold-start Whiteboard slides never fast-forward!
+            pendingSpeech = PendingSpeech(text, hinglishMode, rate, onDone)
+            return
+        }
+        pendingSpeech = null
+        val engine = tts ?: run {
             onDone?.invoke()
             return
         }
         onTtsDone = onDone
         selectBestNeuralVoice(hinglishMode)
-        tts?.setSpeechRate(rate.coerceIn(0.75f, 1.5f))
+        engine.setSpeechRate(rate.coerceIn(0.75f, 1.5f))
         val clean = com.ankitatutor.android.data.ai.AiTutorClient.normalizeForSpeech(text)
+        val maxLen = runCatching { TextToSpeech.getMaxSpeechInputLength() }.getOrDefault(3500).coerceAtMost(3500)
+        val chunks = chunkText(clean, maxLen)
+        val baseId = "prepboard_tts_${System.currentTimeMillis()}"
+        activeUtteranceId = "${baseId}_${chunks.lastIndex}"
         _state.value = _state.value.copy(isSpeaking = true)
-        tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "prepboard_tts_${System.currentTimeMillis()}")
+        chunks.forEachIndexed { idx, chunk ->
+            val mode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            engine.speak(chunk, mode, null, "${baseId}_$idx")
+        }
     }
 
     fun stopSpeaking() {
+        pendingSpeech = null
+        activeUtteranceId = null
         onTtsDone = null
-        tts?.stop()
+        runCatching { tts?.stop() }
         _state.value = _state.value.copy(isSpeaking = false)
     }
 
     fun startListening(
         onPartial: ((String) -> Unit)? = null,
+        onError: ((String) -> Unit)? = null,
+        onEnded: (() -> Unit)? = null,
         onResult: (String) -> Unit,
     ) {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            _state.value = _state.value.copy(
-                speechAvailable = false,
-                error = "On-device speech recognition is not available on this device.",
-            )
+            val msg = "On-device speech recognition is not available on this device."
+            _state.value = _state.value.copy(speechAvailable = false, error = msg)
+            onError?.invoke(msg)
+            onEnded?.invoke()
             return
         }
         stopSpeaking()
         stopListening()
         onFinalTranscript = onResult
         onPartialTranscript = onPartial
+        onMicError = onError
+        onMicEnded = onEnded
 
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        val recognizer = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
+        if (recognizer == null) {
+            val msg = "Could not start speech recognizer on this device."
+            _state.value = _state.value.copy(isListening = false, error = msg)
+            onError?.invoke(msg)
+            onEnded?.invoke()
+            return
+        }
         speechRecognizer = recognizer
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
@@ -163,6 +239,11 @@ class VoiceCoachManager(private val context: Context) {
                     else -> "Voice input stopped (code $error)."
                 }
                 _state.value = _state.value.copy(isListening = false, error = msg)
+                val errCb = onMicError
+                val endCb = onMicEnded
+                cleanupRecognizer()
+                errCb?.invoke(msg)
+                endCb?.invoke()
             }
 
             override fun onResults(results: Bundle?) {
@@ -171,8 +252,13 @@ class VoiceCoachManager(private val context: Context) {
                     ?.trim()
                     .orEmpty()
                 _state.value = _state.value.copy(isListening = false, partialTranscript = "")
+                val resCb = onFinalTranscript
+                val endCb = onMicEnded
+                cleanupRecognizer()
                 if (best.isNotBlank()) {
-                    onFinalTranscript?.invoke(best)
+                    resCb?.invoke(best)
+                } else {
+                    endCb?.invoke()
                 }
             }
 
@@ -195,15 +281,28 @@ class VoiceCoachManager(private val context: Context) {
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
-        recognizer.startListening(intent)
+        val started = runCatching { recognizer.startListening(intent) }
+        if (started.isFailure) {
+            val msg = "Microphone unavailable on this device."
+            _state.value = _state.value.copy(isListening = false, error = msg)
+            cleanupRecognizer()
+            onError?.invoke(msg)
+            onEnded?.invoke()
+        }
+    }
+
+    private fun cleanupRecognizer() {
+        runCatching { speechRecognizer?.destroy() }
+        speechRecognizer = null
+        onFinalTranscript = null
+        onPartialTranscript = null
+        onMicError = null
+        onMicEnded = null
     }
 
     fun stopListening() {
-        runCatching {
-            speechRecognizer?.stopListening()
-            speechRecognizer?.destroy()
-        }
-        speechRecognizer = null
+        runCatching { speechRecognizer?.stopListening() }
+        cleanupRecognizer()
         _state.value = _state.value.copy(isListening = false)
     }
 

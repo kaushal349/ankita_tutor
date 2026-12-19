@@ -32,8 +32,10 @@ class StudyReminderWorker(
     override suspend fun doWork(): Result {
         val repo = TutorRepository(applicationContext)
         val curriculum = runCatching { repo.loadCurriculum() }.getOrNull() ?: return Result.success()
-        val progress = runCatching { repo.loadProgress() }.getOrNull() ?: return Result.success()
-        if (!progress.reminderEnabled) return Result.success()
+        val progress = runCatching { repo.loadProgressReadOnly() }.getOrNull() ?: return Result.success()
+        if (!StudyReminderScheduler.isEnabled(applicationContext) || !progress.reminderEnabled) {
+            return Result.success()
+        }
 
         val today = LocalDate.now()
         val dueTopics = AdaptiveEngine.dueTopics(curriculum, progress, today)
@@ -105,6 +107,22 @@ class StudyReminderWorker(
 object StudyReminderScheduler {
     const val CHANNEL_ID = "ankita_tutor_daily_reminder"
     private const val WORK_NAME = "ankita_tutor_daily_study_reminder"
+    private const val PREFS_NAME = "prepboard_reminder_prefs"
+    private const val KEY_CONFIGURED = "configured"
+    private const val KEY_ENABLED = "enabled"
+    private const val KEY_HOUR = "hour"
+
+    fun isEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_ENABLED, true)
+    }
+
+    fun scheduleDefaultIfUnset(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_CONFIGURED, false)) {
+            scheduleOrCancel(context, enabled = true, hourOfDay = 19)
+        }
+    }
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -121,6 +139,12 @@ object StudyReminderScheduler {
     }
 
     fun scheduleOrCancel(context: Context, enabled: Boolean, hourOfDay: Int = 19) {
+        val clampedHour = hourOfDay.coerceIn(6, 22)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_CONFIGURED, true)
+            .putBoolean(KEY_ENABLED, enabled)
+            .putInt(KEY_HOUR, clampedHour)
+            .apply()
         val workManager = WorkManager.getInstance(context)
         if (!enabled) {
             workManager.cancelUniqueWork(WORK_NAME)
@@ -128,7 +152,7 @@ object StudyReminderScheduler {
         }
         ensureChannel(context)
         val now = LocalDateTime.now()
-        var target = now.withHour(hourOfDay.coerceIn(6, 22)).withMinute(0).withSecond(0)
+        var target = now.withHour(clampedHour).withMinute(0).withSecond(0)
         if (!target.isAfter(now)) {
             target = target.plusDays(1)
         }

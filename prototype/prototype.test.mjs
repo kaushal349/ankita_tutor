@@ -838,6 +838,66 @@ test("All 7 Material 3 themes apply cleanly and persist via setTheme/cycleTheme"
   assert.ok(sheetHtml.includes("Ocean Indigo") && sheetHtml.includes("AMOLED Pitch") && sheetHtml.includes("Royal Amethyst"));
 });
 
+test("QA Bug-Fix Regression Suite: Rich Markdown/LaTeX XSS safety, Today Goal #2 isolation, Flashcard Due no-skip, Quiz axes, Big-O single-missing & double-score guard", async () => {
+  const { sandbox } = loadPrototypeHarness();
+
+  // 1) renderRichText parses Markdown + LaTeX while escaping XSS
+  const rich = sandbox.renderRichText("### Heading\nUse **HashMap** for $O(\\log n)$ and `equals()` <script>alert(1)</script>");
+  assert.ok(rich.includes("<h4>Heading</h4>"), "Renders markdown heading");
+  assert.ok(rich.includes("<strong>HashMap</strong>"), "Renders bold");
+  assert.ok(rich.includes("<code>O(log n)</code>"), "Renders inline LaTeX");
+  assert.ok(rich.includes("<code>equals()</code>"), "Renders inline code");
+  assert.equal(rich.includes("<script>"), false, "Escapes raw script tags");
+
+  // 2) Answering Two Sum Java Live Code checkpoint does NOT mark Day 4 Longest Consecutive Sequence done
+  sandbox.__set("S.done", { "0": true, "1": true, "2": true });
+  sandbox.openJavaWalkthrough("Two Sum");
+  sandbox.liveCodeJump(2);
+  sandbox.answerLiveCheckpoint(0);
+  const goals = sandbox.getTodayGoals();
+  const goal2 = goals.find((g) => g.id === "code");
+  assert.equal(goal2.done, false, "Two Sum checkpoint must not mark unrelated Day 4 DSA goal done");
+
+  // 3) Flashcard Due filter does not skip next card on Knew it
+  sandbox.__set("flashCat", "Due");
+  sandbox.__set("flashIdx", 0);
+  sandbox.rateFlash(0, true, 52);
+  assert.equal(sandbox.__get("flashIdx"), 0, "flashIdx stays at 0 in Due filter so shifted next card is shown");
+
+  // 4) Quiz axis classification maps Spring/SQL/Payments/K8s accurately
+  assert.equal(sandbox.axisForCategory("Why does @Transactional fail on self-invocation?"), "java");
+  assert.equal(sandbox.axisForCategory("Difference between WHERE and HAVING in MySQL"), "data");
+  assert.equal(sandbox.axisForCategory("What does a Readiness probe control?"), "design");
+  assert.equal(sandbox.axisForCategory("How does idempotency prevent double charges?"), "data");
+
+  // 5) Complexity evaluator handles spoken phrases, single-missing dimension, and prevents score farming
+  sandbox.__set("S.hinglish", false);
+  sandbox.__set("scanState.question", "Two Sum");
+  sandbox.__set("scanState.result", {
+    timeComplexity: "O(n)",
+    spaceComplexity: "O(1)",
+    timeComplexityWritten: true,
+    spaceComplexityWritten: false,
+    complexityPrompt: "Space missing"
+  });
+  sandbox.document.getElementById("complexityAnsBox").value = "O of 1 constant";
+  const axBefore = sandbox.__get("S.competencyGraph.axes.complexity");
+  await sandbox.submitComplexityAnswer();
+  assert.equal(sandbox.__get("scanState.complexityVerified"), true, "Single-missing Space O(1) passes without repeating Time");
+  const axAfterFirst = sandbox.__get("S.competencyGraph.axes.complexity");
+  assert.equal(axAfterFirst, axBefore + 8);
+  await sandbox.submitComplexityAnswer();
+  assert.equal(sandbox.__get("S.competencyGraph.axes.complexity"), axAfterFirst, "Re-submitting verified complexity does not farm extra score");
+
+  // 6) Bank search updates #bankList without resetting entire #screen
+  sandbox.goTab("practice");
+  sandbox.__set("practiceSub", "bank");
+  sandbox.render();
+  sandbox.updateBankSearch("idempotency");
+  assert.ok(sandbox.document.getElementById("bankList").innerHTML.toLowerCase().includes("idempotency"));
+});
+
+
 
 
 

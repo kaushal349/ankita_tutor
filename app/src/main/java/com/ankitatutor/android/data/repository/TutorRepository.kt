@@ -31,14 +31,18 @@ class TutorRepository(private val context: Context) {
         json.decodeFromString<CurriculumData>(raw)
     }
 
-    suspend fun loadProgress(): UserProgress = withContext(Dispatchers.IO) {
-        val loaded = if (progressFile.exists()) {
+    suspend fun loadProgressReadOnly(): UserProgress = withContext(Dispatchers.IO) {
+        if (progressFile.exists()) {
             runCatching {
                 json.decodeFromString<UserProgress>(progressFile.readText())
             }.getOrDefault(UserProgress())
         } else {
             UserProgress()
         }
+    }
+
+    suspend fun loadProgress(): UserProgress = withContext(Dispatchers.IO) {
+        val loaded = loadProgressReadOnly()
         val today = AdaptiveEngine.todayIso()
         if (today !in loaded.visits) {
             val updated = loaded.copy(visits = (loaded.visits + today).distinct().sorted())

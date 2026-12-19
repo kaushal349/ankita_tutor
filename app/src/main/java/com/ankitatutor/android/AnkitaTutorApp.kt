@@ -8,7 +8,7 @@ class AnkitaTutorApp : Application() {
         super.onCreate()
         StudyReminderScheduler.ensureChannel(this)
         runCatching {
-            StudyReminderScheduler.scheduleOrCancel(this, enabled = true, hourOfDay = 19)
+            StudyReminderScheduler.scheduleDefaultIfUnset(this)
         }
     }
 }
