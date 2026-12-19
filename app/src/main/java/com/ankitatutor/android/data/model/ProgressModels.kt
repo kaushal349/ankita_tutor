@@ -155,8 +155,8 @@ data class AiKeyConfig(
         get() = geminiKey.isNotBlank() || groqKey.isNotBlank()
 
     companion object {
-        const val DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
-        const val DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
+        const val DEFAULT_GEMINI_MODEL = "gemini-helium"
+        const val DEFAULT_GROQ_MODEL = "qwen/qwen3.8-27b"
         const val DEFAULT_GEMINI_TTS_MODEL = "gemini-3.8-flash-lite-tts"
         const val DEFAULT_TUTOR_VOICE = "Kore"
         const val DEFAULT_TUTOR_STYLE = "warm, calm, naturally conversational, structured mentor voice with unhurried pacing and engaging classroom storytelling"

@@ -115,6 +115,18 @@ class TutorRepository(private val context: Context) {
             ?: emptySet()
     }
 
+    suspend fun loadAllPreparedLessons(): List<com.ankitatutor.android.data.model.TeacherTopic> =
+        withContext(Dispatchers.IO) {
+            preparedLessonDir().listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".json") }
+                ?.mapNotNull { f ->
+                    runCatching {
+                        json.decodeFromString<com.ankitatutor.android.data.model.TeacherTopic>(f.readText())
+                    }.getOrNull()
+                }
+                .orEmpty()
+        }
+
     companion object {
         private const val CURRICULUM_ASSET = "curriculum.json"
         private const val PROGRESS_FILE_NAME = "ankita_tutor_progress.json"

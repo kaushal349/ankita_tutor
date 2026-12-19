@@ -296,24 +296,73 @@ private fun LearnHubScreen(
 
             "backend" -> {
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            Text("Interactive Video Courses", style = MaterialTheme.typography.titleLarge)
-                            Text(
-                                text = "$understoodCount of ${ui.curriculum.topics.size} mastered",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TutorTheme.colors.muted,
-                            )
+                    var customTopicDraft by remember { mutableStateOf("") }
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column {
+                                Text("Interactive Video Courses", style = MaterialTheme.typography.titleLarge)
+                                Text(
+                                    text = "$understoodCount of ${ui.curriculum.topics.size + ui.customTopics.size} mastered",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TutorTheme.colors.muted,
+                                )
+                            }
+                            TextButton(onClick = { confirmResetSection = "topics" }) {
+                                Icon(AppIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Reset")
+                            }
                         }
-                        TextButton(onClick = { confirmResetSection = "topics" }) {
-                            Icon(AppIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Reset")
+
+                        // openpilot-inspired 3-Stage Custom Masterclass Generator
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("PREPARE CUSTOM MASTERCLASS (3-STAGE ENGINE)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    text = "Enter any topic (e.g. Consistent Hashing, Segment Trees, Kafka Partitions). Stage 1 authors a story-first class, Stage 2 runs Simulated Student QC, Stage 3 caches voice offline.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TutorTheme.colors.muted,
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    OutlinedTextField(
+                                        value = customTopicDraft,
+                                        onValueChange = { customTopicDraft = it },
+                                        placeholder = { Text("e.g. Consistent Hashing") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Button(
+                                        onClick = {
+                                            val t = customTopicDraft.trim()
+                                            if (t.isNotBlank()) {
+                                                customTopicDraft = ""
+                                                vm.createAndPrepareCustomLesson(t)
+                                            }
+                                        },
+                                        enabled = customTopicDraft.isNotBlank() && !ui.prepActive,
+                                    ) {
+                                        Text("Prepare")
+                                    }
+                                }
+                            }
                         }
+                    }
+                }
+                if (ui.customTopics.isNotEmpty()) {
+                    items(ui.customTopics, key = { "cust_${it.id}" }) { topic ->
+                        TopicListCard(topic = topic, ui = ui, onStart = { vm.startTeacher(topic.id) })
                     }
                 }
                 items(ui.curriculum.topics, key = { it.id }) { topic ->
@@ -1326,12 +1375,14 @@ private fun TeacherSessionScreen(
                                         Text("Listen to Intro")
                                     }
                                     val isPrepared = topic.id in ui.preparedTopicIds
+                                    val qcScore = ui.preparedAuditScores[topic.id]
                                     OutlinedButton(onClick = { vm.prepareDeepMasterclass(topic) }) {
                                         Icon(AppIcons.Bolt, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(5.dp))
                                         Text(
                                             text = when {
                                                 ui.prepActive -> ui.prepStatusLabel.ifBlank { "Preparing ${ui.prepDone}/${ui.prepTotal}" }
+                                                isPrepared && qcScore != null -> "Ready Offline · QC $qcScore/100"
                                                 isPrepared -> "Masterclass Ready Offline"
                                                 else -> "Prepare Deep Lesson"
                                             },

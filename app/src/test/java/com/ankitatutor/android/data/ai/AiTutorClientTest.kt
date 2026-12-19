@@ -195,4 +195,36 @@ class AiTutorClientTest {
         assertTrue(spoken.contains("Big O of 2 to the power n"))
         assertTrue(spoken.contains("infinity"))
     }
+
+    @Test
+    fun `sendPremierLessonChat upgrades flash-lite to gemini-helium and reports reset time on 429`() = runTest {
+        geminiServer.enqueue(
+            MockResponse()
+                .setResponseCode(429)
+                .addHeader("Retry-After", "90")
+                .setBody("""{"error":{"message":"Quota exceeded"}}"""),
+        )
+        geminiServer.enqueue(
+            MockResponse()
+                .setResponseCode(429)
+                .setBody("""{"error":{"message":"Quota exceeded"}}"""),
+        )
+
+        val result = client.sendPremierLessonChat(
+            config = AiKeyConfig(geminiKey = "gem_test", geminiModel = "gemini-3.5-flash-lite"),
+            messages = listOf(ChatMessage("user", "Author a masterclass on Binary Search")),
+            systemPrompt = "Return JSON",
+        )
+
+        assertTrue(result.isFailure)
+        val ex = result.exceptionOrNull()
+        assertTrue(ex is AiRateLimitException)
+        assertTrue((ex?.message ?: "").contains("2 min"))
+        val req1 = geminiServer.takeRequest()
+        val req2 = geminiServer.takeRequest()
+        assertTrue((req1.path ?: "").contains("gemini-helium"))
+        assertTrue((req2.path ?: "").contains("gemini-4-hydrogen"))
+        assertTrue(!(req1.path ?: "").contains("flash-lite"))
+        assertTrue(!(req2.path ?: "").contains("flash-lite"))
+    }
 }

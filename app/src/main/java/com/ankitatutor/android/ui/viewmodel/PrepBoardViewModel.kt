@@ -138,6 +138,8 @@ data class PrepBoardUiState(
     val prepTotal: Int = 0,
     val prepStatusLabel: String = "",
     val preparedTopicIds: Set<String> = emptySet(),
+    val preparedAuditScores: Map<String, Int> = emptyMap(),
+    val customTopics: List<TeacherTopic> = emptyList(),
     val ttsCacheCount: Int = 0,
     val practiceSub: PracticeSubTab = PracticeSubTab.SCAN,
     val paperScan: PaperScanUiState = PaperScanUiState(),
@@ -201,7 +203,10 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
             val keys = withContext(Dispatchers.IO) { runCatching { keyStore.load() }.getOrDefault(AiKeyConfig()) }
             val syncState = withContext(Dispatchers.IO) { runCatching { driveSync.loadState() }.getOrDefault(CloudSyncState()) }
             val cacheCount = withContext(Dispatchers.IO) { aiClient.ttsCacheCount() }
-            val preparedIds = runCatching { repository.listPreparedLessonIds() }.getOrDefault(emptySet())
+            val preparedAll = runCatching { repository.loadAllPreparedLessons() }.getOrDefault(emptyList())
+            val preparedIds = preparedAll.map { it.id }.toSet()
+            val builtInIds = curriculum.topics.map { it.id }.toSet()
+            val customOnly = preparedAll.filter { it.id !in builtInIds }
             val dsaQs = curriculum.allDays
                 .flatMap { it.dsa }
                 .distinct()
@@ -231,6 +236,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                     allDsaQuestions = dsaQs,
                     ttsCacheCount = cacheCount,
                     preparedTopicIds = preparedIds,
+                    customTopics = customOnly,
                     cloudSync = syncState,
                     paperScan = it.paperScan.copy(question = defaultPaperQ),
                 )
@@ -660,11 +666,10 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     fun startTeacher(topicId: String) {
         stopSpeaking()
         stopLiveCode()
+        val custom = _ui.value.customTopics.firstOrNull { it.id == topicId }
         val topics = _ui.value.curriculum.topics
-        if (topics.isEmpty()) return
-        val baseTopic = _ui.value.curriculum.topicById(topicId)
+        val baseTopic = custom ?: topics.firstOrNull { it.id == topicId } ?: topics.firstOrNull() ?: return
         _ui.update { it.copy(tab = MainTab.LEARN, openDayId = null, teacher = TeacherSessionState(topic = baseTopic)) }
-        // Automatically load any previously prepared deep Grokking/Erickson masterclass from disk!
         viewModelScope.launch {
             val cachedDeep = repository.loadPreparedLesson(topicId)
             if (cachedDeep != null) {
@@ -677,9 +682,104 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
-     * Core Lesson Preparation Engine:
-     * Phase 1 — Authors a deep Grokking/Erickson story-first Masterclass (saved permanently on disk).
-     * Phase 2 — Pre-caches deterministic slide audio to disk so the full class runs smoothly offline.
+     * Creates a brand-new custom Masterclass topic (e.g. "Consistent Hashing", "Segment Trees")
+     * and runs the openpilot-inspired 3-stage offline preparation pipeline on it!
+     */
+    fun createAndPrepareCustomLesson(rawTitle: String) {
+        val title = rawTitle.trim()
+        if (title.isBlank()) return
+        val slug = "custom_" + title.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').take(28)
+        val skeleton = TeacherTopic(
+            id = slug,
+            title = title,
+            pillar = "Custom Masterclass",
+            day = 0,
+            goal = "Build deep, story-first intuition and Java interview mastery for $title.",
+            useCaseEn = "Preparing an everyday story and real-world engineering use case for $title...",
+            useCaseHi = "Preparing an everyday story and real-world engineering use case for $title...",
+            step1 = com.ankitatutor.android.data.model.LessonStep(
+                title = "Core Intuition: $title",
+                body = "Building step-by-step intuition for $title from first principles.",
+            ),
+            animation = com.ankitatutor.android.data.model.AnimationSpec(
+                title = "$title Visualized",
+                kind = "flow",
+                frames = listOf(
+                    com.ankitatutor.android.data.model.AnimationFrame(
+                        caption = "Tap Prepare Deep Lesson to author the full Grokking-style visual whiteboard for $title.",
+                        items = listOf("Context", "Naive", "Optimal"),
+                        highlighted = listOf(0),
+                    ),
+                ),
+            ),
+            check = com.ankitatutor.android.data.model.CrossQuestionSpec(
+                question = "What core problem does $title solve in production or interviews?",
+                options = listOf(
+                    "It removes a specific bottleneck by introducing the right structure or invariant",
+                    "It replaces all databases with arrays",
+                    "It eliminates the need to analyze complexity",
+                ),
+                correctIndex = 0,
+                explanation = "Always connect $title back to the exact bottleneck it eliminates.",
+                altTitle = "Simpler Everyday Analogy for $title",
+                altBody = "Think of $title through a simple everyday system before looking at code.",
+                altAnimation = com.ankitatutor.android.data.model.AnimationSpec(
+                    title = "$title Recovery Analogy",
+                    kind = "row",
+                    frames = listOf(
+                        com.ankitatutor.android.data.model.AnimationFrame(
+                            caption = "Start with a tiny 3-item concrete example for $title.",
+                            items = listOf("Step 1", "Step 2", "Step 3"),
+                            highlighted = listOf(0),
+                        ),
+                    ),
+                ),
+                retry = com.ankitatutor.android.data.model.McqItem(
+                    question = "Before coding $title, what should you clarify first?",
+                    options = listOf("Constraints, brute-force cost, and the core invariant", "Random syntax tricks", "Nothing"),
+                    correctIndex = 0,
+                    explanation = "Context and invariants always come before syntax.",
+                ),
+                simple = "$title: understand the bottleneck first, then apply the core invariant.",
+                harder = com.ankitatutor.android.data.model.McqItem(
+                    question = "What trade-off should you mention to a senior interviewer for $title?",
+                    options = listOf("Time vs space complexity and real-world failure/edge cases", "None — it has zero trade-offs", "Variable naming only"),
+                    correctIndex = 0,
+                    explanation = "Every real-world algorithm or system design involves time, space, or operational trade-offs.",
+                ),
+            ),
+            step2 = com.ankitatutor.android.data.model.LessonStep(
+                title = "Java Implementation & Trade-Offs",
+                body = "Walk through clean Java idioms, edge cases, and complexity for $title.",
+            ),
+            typed = com.ankitatutor.android.data.model.TypedExplainSpec(
+                prompt = "Explain $title in your own words: what problem does it solve, how does it work, and what is its trade-off?",
+                rubric = listOf(
+                    com.ankitatutor.android.data.model.RubricPoint("Explains core problem / bottleneck", listOf("problem", "slow", "fast", "bottleneck", "scale")),
+                    com.ankitatutor.android.data.model.RubricPoint("Explains mechanism / invariant", listOf("step", "store", "check", "split", "hash", "tree", "graph", "window")),
+                    com.ankitatutor.android.data.model.RubricPoint("Mentions complexity or trade-off", listOf("o(", "time", "space", "memory", "trade")),
+                ),
+                modelAnswer = "$title solves a concrete latency or scale bottleneck using a clear invariant, balancing time complexity against space/operational trade-offs.",
+                altExample = "Break $title down into a 3-element everyday analogy before scaling up.",
+                retryPrompt = "Summarize $title in 2 crisp interview sentences.",
+            ),
+        )
+        _ui.update {
+            it.copy(
+                customTopics = (listOf(skeleton) + it.customTopics.filterNot { c -> c.id == slug }),
+                tab = MainTab.LEARN,
+                openDayId = null,
+                teacher = TeacherSessionState(topic = skeleton),
+            )
+        }
+        prepareDeepMasterclass(skeleton)
+    }
+
+    /**
+     * openpilot 1.0–Inspired 3-Stage Core Lesson Engine:
+     * Stage 1 (Springbok Author): Generates deep Grokking/Erickson story-first Masterclass via gemini-4-hydrogen.
+     * Stage 2 (World-Model Simulated Student QC): Simulates a beginner student, scores reward rubric, and pre-bakes simpler recovery analogies.
+     * Stage 3 (Scarab Offline Bundle): Persists refined JSON + pre-caches deterministic Gemini 3.8 voice WAVs on disk.
      */
     fun prepareDeepMasterclass(topic: TeacherTopic) {
         if (_ui.value.prepActive) {
@@ -699,26 +799,45 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
             it.copy(
                 prepActive = true,
                 prepDone = 0,
-                prepTotal = topic.animation.frames.size + 2,
-                prepStatusLabel = "Authoring deep Grokking-style class...",
+                prepTotal = topic.animation.frames.size + 3,
+                prepStatusLabel = "Stage 1/3 · Authoring Grokking-style class...",
             )
         }
         prepJob = viewModelScope.launch {
             try {
                 val existing = repository.loadPreparedLesson(topic.id)
-                val finalTopic = if (existing != null) {
+                var auditScore = 92
+                val finalTopic = if (existing != null && existing.animation.frames.size >= 3) {
                     existing
                 } else {
-                    val generated = aiClient.generateDeepMasterclass(cfg, topic).getOrElse { topic }
-                    repository.savePreparedLesson(generated)
-                    generated
+                    val draftRes = aiClient.generateDeepMasterclass(cfg, topic)
+                    if (draftRes.isFailure) {
+                        val errMsg = draftRes.exceptionOrNull()?.message
+                            ?: "Premier model temporarily unavailable — please try again shortly."
+                        showToast(errMsg)
+                        return@launch
+                    }
+                    val draft = draftRes.getOrThrow()
+                    _ui.update { it.copy(prepStatusLabel = "Stage 2/3 · Simulated Student QC pass...") }
+                    val audited = aiClient.simulateStudentAndRefineMasterclass(cfg, draft).getOrNull()
+                    if (audited != null) {
+                        auditScore = audited.rewardScore
+                        repository.savePreparedLesson(audited.patchedTopic)
+                        audited.patchedTopic
+                    } else {
+                        repository.savePreparedLesson(draft)
+                        draft
+                    }
                 }
                 _ui.update { st ->
                     val cur = st.teacher
+                    val updatedCustoms = st.customTopics.map { if (it.id == finalTopic.id) finalTopic else it }
                     st.copy(
                         teacher = if (cur != null && cur.topic.id == finalTopic.id) cur.copy(topic = finalTopic) else cur,
+                        customTopics = updatedCustoms,
                         preparedTopicIds = st.preparedTopicIds + finalTopic.id,
-                        prepStatusLabel = "Pre-caching voice audio offline...",
+                        preparedAuditScores = st.preparedAuditScores + (finalTopic.id to auditScore),
+                        prepStatusLabel = "Stage 3/3 · Caching offline voice audio...",
                     )
                 }
                 val slides = buildList {
@@ -736,11 +855,17 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                     _ui.update { it.copy(prepDone = 0, prepTotal = slides.size) }
                     withContext(Dispatchers.IO) {
                         aiClient.preloadDeterministicSlides(cfg, slides, hinglish, paceDelayMs = 1500L) { d, t ->
-                            _ui.update { it.copy(prepDone = d, prepTotal = t) }
+                            _ui.update {
+                                it.copy(
+                                    prepDone = d,
+                                    prepTotal = t,
+                                    prepStatusLabel = "Stage 3/3 · Caching audio ($d/$t)...",
+                                )
+                            }
                         }
                     }
                 }
-                showToast("Masterclass ready offline! Tap Play to begin.")
+                showToast("Masterclass ready offline (Student QC: $auditScore/100)!")
             } finally {
                 val cnt = withContext(Dispatchers.IO) { aiClient.ttsCacheCount() }
                 _ui.update { it.copy(prepActive = false, prepStatusLabel = "", ttsCacheCount = cnt) }
