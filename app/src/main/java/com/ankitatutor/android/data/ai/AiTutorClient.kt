@@ -42,6 +42,9 @@ data class SimulatedStudentAudit(
     val rewardScore: Int,
     val patchedTopic: TeacherTopic,
     val fixesApplied: List<String>,
+    val beginnerScore: Int = rewardScore,
+    val interviewerScore: Int = rewardScore,
+    val redraftDirective: String = "",
 )
 
 class AiRateLimitException(
@@ -921,20 +924,42 @@ class AiTutorClient(
     }
 
     /**
-     * Core Lesson Generator Engine (Grokking Algorithms + Jeff Erickson pedagogy).
+     * Core Lesson Generator Engine (Grokking Algorithms + Jeff Erickson pedagogy + openpilot 1.0 Disengagement Replay).
      * Generates a rich, unhurried, story-first Masterclass lesson with 100% clean English text
      * on screen + natural Indian-teacher spoken audio scripts (`speechHi`) for offline caching.
      */
     suspend fun generateDeepMasterclass(
         config: AiKeyConfig,
         baseTopic: TeacherTopic,
+        learnerDisengagements: String = "",
+        redraftFeedback: String = "",
     ): Result<TeacherTopic> = withContext(Dispatchers.IO) {
+        val replayBlock = if (learnerDisengagements.isNotBlank()) {
+            """
+            LEARNER DISENGAGEMENT REPLAY (from this learner's Competency Graph & past Paper Scans):
+            $learnerDisengagements
+            -> Weave 1-2 short, concrete callouts & edge-case checks directly addressing these recurring blind spots!
+            """.trimIndent()
+        } else {
+            ""
+        }
+        val redraftBlock = if (redraftFeedback.isNotBlank()) {
+            """
+            CRITICAL STAGE-2B RE-DRAFT DIRECTIVE (previous draft scored below 85/100 in Pre-Flight QC):
+            $redraftFeedback
+            -> Fix EVERY weakness listed above decisively in this rewrite!
+            """.trimIndent()
+        } else {
+            ""
+        }
         val prompt = """
             You are the Core Lesson Authoring Engine for PrepBoard, blending Aditya Bhargava's *Grokking Algorithms*
             (story-first everyday analogies, visual diagrams, zero upfront jargon) with Jeff Erickson's *Algorithms*
             (rigorous intuition, invariants, and proof-by-example) and a warm, calm Indian classroom mentor style.
 
             Expand the topic "${baseTopic.title}" (Pillar: ${baseTopic.pillar}) into a deep, interactive masterclass.
+            $replayBlock
+            $redraftBlock
             CRITICAL RULES:
             - ALL visible text fields (`useCaseEn`, `step1Title`, `step1Body`, `step2Title`, `step2Body`, `frames[].caption`, `frames[].note`) MUST be 100% clean, crisp English (ZERO Hindi/Devanagari script in visible fields).
             - Build everyday context FIRST before mentioning technical terms or code.
@@ -1024,44 +1049,60 @@ class AiTutorClient(
 
     /**
      * Stage 2 (openpilot 1.0 World-Model Inspired):
-     * Simulates a first-time struggling student walking through the Stage 1 draft lesson,
-     * scores it against the Grokking + Erickson reference-plan reward rubric (context before jargon,
-     * concrete trace before code, clean English screen text, strong recovery analogies), and
-     * patches weak explanations + pre-bakes simpler recovery branches BEFORE the student starts!
+     * Runs a Dual-Persona Pre-Flight QC pass (Persona A: First-Time Struggling Student carrying
+     * this learner's actual disengagement history; Persona B: Senior FAANG Interviewer verifying
+     * Big-O & edge-case rigor). Scores 0-100 against the Grokking + Erickson reference-plan rubric,
+     * emits a targeted redraftDirective if score < 85, and pre-bakes simpler recovery branches!
      */
     suspend fun simulateStudentAndRefineMasterclass(
         config: AiKeyConfig,
         draftTopic: TeacherTopic,
+        learnerDisengagements: String = "",
     ): Result<SimulatedStudentAudit> = withContext(Dispatchers.IO) {
         val framesPreview = draftTopic.animation.frames.joinToString("\n") { "- ${it.caption} (items: ${it.items.joinToString(", ")})" }
+        val replayNote = if (learnerDisengagements.isNotBlank()) {
+            "\nLEARNER'S REAL PAST BLIND SPOTS (simulate a student who tends to make these mistakes):\n$learnerDisengagements\n"
+        } else {
+            ""
+        }
         val prompt = """
-            You are running a Simulated First-Time Student Pre-Flight QC pass (inspired by openpilot 1.0's world-model RL recovery loop) on a draft PrepBoard lesson for "${draftTopic.title}".
-
+            You are running a Dual-Persona Pre-Flight QC pass (inspired by openpilot 1.0's world-model RL recovery loop) on a draft PrepBoard lesson for "${draftTopic.title}".
+            $replayNote
             DRAFT LESSON:
             - Intro Story: ${draftTopic.useCaseEn}
             - Step 1 (${draftTopic.step1.title}): ${draftTopic.step1.body}
+            - Step 2 (${draftTopic.step2.title}): ${draftTopic.step2.body}
             - Whiteboard Frames:
             $framesPreview
             - Recovery Analogy (if wrong): ${draftTopic.check.altBody}
             - Core Memory Anchor: ${draftTopic.check.simple}
 
-            EVALUATE LIKE A FIRST-TIME BEGINNER AGAINST THIS REWARD RUBRIC (0-100):
+            EVALUATE WITH TWO PERSONAS AGAINST THIS REWARD RUBRIC (0-100):
+            Persona A (First-Time Struggling Beginner — beginnerScore 0-100):
             1) Does the intro build everyday story context BEFORE dropping jargon?
             2) Is every visible sentence 100% clean English (ZERO Hindi/Devanagari script)?
             3) If a student misses the cross-question, is the recovery analogy genuinely simpler and different?
-            4) Is the core memory anchor crystal clear in 1 sentence?
+            Persona B (Strict FAANG Java Interviewer — interviewerScore 0-100):
+            4) Are time/space invariants, edge cases, and Java idioms accurate and interview-ready?
+            5) Does it proactively guard against the learner's recurring blind spots (if listed above)?
+
+            Set rewardScore = average of beginnerScore and interviewerScore (0-100).
+            If rewardScore < 85, write a specific 2-sentence redraftDirective explaining exactly what Stage 2b must rewrite.
 
             Return ONLY valid JSON:
             {
+              "beginnerScore": 0-100 integer,
+              "interviewerScore": 0-100 integer,
               "rewardScore": 0-100 integer,
-              "fixesApplied": ["1 to 3 concise improvements made after simulating a first-time student"],
+              "redraftDirective": "Specific rewrite instructions if rewardScore < 85, else empty string",
+              "fixesApplied": ["1 to 3 concise improvements made after simulating beginner + interviewer"],
               "improvedUseCaseEn": "Tighter, warmer story-first everyday context in 100% English (or keep if already great)",
               "improvedAltBody": "Genuinely simpler everyday recovery analogy in 100% English if a student gets stuck",
               "improvedSimple": "1-sentence crystal-clear memory anchor in 100% English",
               "improvedTypedAltExample": "Concrete real-world example in 100% English for students who struggle to explain back"
             }
         """.trimIndent()
-        val sys = "You are a simulated beginner-student quality critic and master CS educator. Return strictly valid JSON with 100% English text."
+        val sys = "You are a dual-persona quality critic (beginner student + senior FAANG interviewer) and master CS educator. Return strictly valid JSON with 100% English text."
         sendPremierLessonChat(config, listOf(ChatMessage("user", prompt)), sys, maxOutputTokens = 1600).mapCatching { reply ->
             val cleaned = reply.text
                 .replace(Regex("^```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
@@ -1074,6 +1115,9 @@ class AiTutorClient(
             }
             val obj = json.parseToJsonElement(slice).jsonObject
             val score = obj["rewardScore"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(40, 100) ?: 88
+            val begScore = obj["beginnerScore"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(40, 100) ?: score
+            val intScore = obj["interviewerScore"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(40, 100) ?: score
+            val redraftDir = obj["redraftDirective"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
             val fixes = (obj["fixesApplied"] as? JsonArray).orEmpty()
                 .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { s -> s.isNotBlank() } }
                 .take(3)
@@ -1099,6 +1143,9 @@ class AiTutorClient(
                 rewardScore = score,
                 patchedTopic = patched,
                 fixesApplied = fixes.ifEmpty { listOf("Verified story-first context & recovery analogies") },
+                beginnerScore = begScore,
+                interviewerScore = intScore,
+                redraftDirective = redraftDir,
             )
         }
     }

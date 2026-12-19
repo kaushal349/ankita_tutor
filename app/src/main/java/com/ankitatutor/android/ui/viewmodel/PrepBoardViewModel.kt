@@ -776,10 +776,41 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /**
-     * openpilot 1.0–Inspired 3-Stage Core Lesson Engine:
-     * Stage 1 (Springbok Author): Generates deep Grokking/Erickson story-first Masterclass via gemini-4-hydrogen.
-     * Stage 2 (World-Model Simulated Student QC): Simulates a beginner student, scores reward rubric, and pre-bakes simpler recovery analogies.
-     * Stage 3 (Scarab Offline Bundle): Persists refined JSON + pre-caches deterministic Gemini 3.8 voice WAVs on disk.
+     * Builds an openpilot-style "Disengagement Replay" brief from the learner's real Competency
+     * Intelligence Graph (weakest axes, recurring struggle tags, failed paper scans & redo DSA items).
+     */
+    private fun buildDisengagementReplayContext(progress: UserProgress): String {
+        val g = progress.competencyGraph
+        val weakAxes = g.axes.entries
+            .filter { it.value < 70 }
+            .sortedBy { it.value }
+            .take(3)
+            .joinToString(", ") { "${it.key.uppercase()} (${it.value}%)" }
+        val topStruggles = g.struggles.entries
+            .sortedByDescending { it.value }
+            .take(6)
+            .joinToString(", ") { "${it.key} (x${it.value})" }
+        val recentMisses = g.scanHistory
+            .filter { it.verdict != "alone" || it.score < 80 }
+            .takeLast(3)
+            .joinToString("; ") { "${it.question} (${it.score}%${if (it.struggles.isNotEmpty()) ": ${it.struggles.take(2).joinToString()}" else ""})" }
+        val failedDsa = progress.qstat.entries
+            .filter { it.value == "failed" }
+            .take(4)
+            .joinToString(", ") { it.key }
+        return buildList {
+            if (weakAxes.isNotBlank()) add("Weakest competency axes: $weakAxes")
+            if (topStruggles.isNotBlank()) add("Recurring struggle tags: $topStruggles")
+            if (recentMisses.isNotBlank()) add("Recent notebook scan misses: $recentMisses")
+            if (failedDsa.isNotBlank()) add("DSA problems needing redo: $failedDsa")
+        }.joinToString("\n")
+    }
+
+    /**
+     * openpilot 1.0–Inspired 3-Stage Core Lesson Engine (with Disengagement Replay & Thresholded Re-Draft):
+     * Stage 1 (Springbok Author): Generates deep Grokking/Erickson Masterclass via premier models, fed with learner disengagement replay.
+     * Stage 2 (World-Model Dual-Persona QC + Thresholded Re-Draft): Simulates beginner + FAANG interviewer; if score < 85/100, triggers Stage 2b targeted rewrite!
+     * Stage 3 (Scarab Offline Bundle): Persists best refined JSON + pre-caches deterministic Gemini 3.8 voice WAVs on disk.
      */
     fun prepareDeepMasterclass(topic: TeacherTopic) {
         if (_ui.value.prepActive) {
@@ -795,6 +826,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         val hinglish = _ui.value.progress.hinglish
+        val disengagements = buildDisengagementReplayContext(_ui.value.progress)
         _ui.update {
             it.copy(
                 prepActive = true,
@@ -810,24 +842,62 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                 val finalTopic = if (existing != null && existing.animation.frames.size >= 3) {
                     existing
                 } else {
-                    val draftRes = aiClient.generateDeepMasterclass(cfg, topic)
+                    val draftRes = aiClient.generateDeepMasterclass(
+                        config = cfg,
+                        baseTopic = topic,
+                        learnerDisengagements = disengagements,
+                    )
                     if (draftRes.isFailure) {
                         val errMsg = draftRes.exceptionOrNull()?.message
                             ?: "Premier model temporarily unavailable — please try again shortly."
                         showToast(errMsg)
                         return@launch
                     }
-                    val draft = draftRes.getOrThrow()
-                    _ui.update { it.copy(prepStatusLabel = "Stage 2/3 · Simulated Student QC pass...") }
-                    val audited = aiClient.simulateStudentAndRefineMasterclass(cfg, draft).getOrNull()
-                    if (audited != null) {
-                        auditScore = audited.rewardScore
-                        repository.savePreparedLesson(audited.patchedTopic)
-                        audited.patchedTopic
-                    } else {
-                        repository.savePreparedLesson(draft)
-                        draft
+                    var bestTopic = draftRes.getOrThrow()
+                    _ui.update { it.copy(prepStatusLabel = "Stage 2/3 · Beginner + Interviewer QC pass...") }
+                    val firstAudit = aiClient.simulateStudentAndRefineMasterclass(
+                        config = cfg,
+                        draftTopic = bestTopic,
+                        learnerDisengagements = disengagements,
+                    ).getOrNull()
+                    if (firstAudit != null) {
+                        auditScore = firstAudit.rewardScore
+                        bestTopic = firstAudit.patchedTopic
+                        // openpilot RL Rejection + Targeted Re-Draft when rewardScore < 85
+                        if (firstAudit.rewardScore < 85) {
+                            val directive = buildString {
+                                if (firstAudit.redraftDirective.isNotBlank()) append(firstAudit.redraftDirective).append(" ")
+                                if (firstAudit.fixesApplied.isNotEmpty()) append("Required fixes: ${firstAudit.fixesApplied.joinToString("; ")}")
+                            }.trim()
+                            _ui.update {
+                                it.copy(
+                                    prepStatusLabel = "Stage 2b/3 · QC ${firstAudit.rewardScore}/100 (< 85) — Re-drafting...",
+                                )
+                            }
+                            val redraft = aiClient.generateDeepMasterclass(
+                                config = cfg,
+                                baseTopic = bestTopic,
+                                learnerDisengagements = disengagements,
+                                redraftFeedback = directive,
+                            ).getOrNull()
+                            if (redraft != null) {
+                                _ui.update { it.copy(prepStatusLabel = "Stage 2b/3 · Re-verifying updated Masterclass...") }
+                                val secondAudit = aiClient.simulateStudentAndRefineMasterclass(
+                                    config = cfg,
+                                    draftTopic = redraft,
+                                    learnerDisengagements = disengagements,
+                                ).getOrNull()
+                                if (secondAudit != null && secondAudit.rewardScore >= auditScore) {
+                                    auditScore = secondAudit.rewardScore
+                                    bestTopic = secondAudit.patchedTopic
+                                } else if (secondAudit == null) {
+                                    bestTopic = redraft
+                                }
+                            }
+                        }
                     }
+                    repository.savePreparedLesson(bestTopic)
+                    bestTopic
                 }
                 _ui.update { st ->
                     val cur = st.teacher

@@ -227,4 +227,56 @@ class AiTutorClientTest {
         assertTrue(!(req1.path ?: "").contains("flash-lite"))
         assertTrue(!(req2.path ?: "").contains("flash-lite"))
     }
+
+    @Test
+    fun `simulateStudentAndRefineMasterclass parses dual persona scores and redraftDirective`() = runTest {
+        geminiServer.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"candidates":[{"content":{"parts":[{"text":"{\"beginnerScore\":76,\"interviewerScore\":82,\"rewardScore\":79,\"redraftDirective\":\"Add a concrete 4-element trace before naming Binary Search.\",\"fixesApplied\":[\"Added concrete analogy\"],\"improvedUseCaseEn\":\"Imagine looking up a name in a sorted phonebook.\",\"improvedAltBody\":\"Flip to the middle page and discard half.\",\"improvedSimple\":\"Cut the sorted search space in half every step.\",\"improvedTypedAltExample\":\"Finding page 420 in a 1000-page dictionary.\"}"}]}}]}""",
+            ),
+        )
+
+        val draft = com.ankitatutor.android.data.model.TeacherTopic(
+            id = "bin_search",
+            title = "Binary Search",
+            pillar = "DSA",
+            useCaseEn = "Old intro",
+            step1 = com.ankitatutor.android.data.model.StepContent("Title", "Body", "Body"),
+            animation = com.ankitatutor.android.data.model.AnimationSpec(
+                title = "Anim",
+                kind = "row",
+                frames = listOf(com.ankitatutor.android.data.model.AnimationFrame("Cap", listOf("1", "2", "3"))),
+            ),
+            check = com.ankitatutor.android.data.model.QuickCheck(
+                question = "Q?",
+                options = listOf("A", "B"),
+                correct = 0,
+                altTitle = "Alt",
+                altBody = "Old alt",
+                simple = "Old simple",
+            ),
+            step2 = com.ankitatutor.android.data.model.StepContent("S2", "B2", "B2"),
+            typed = com.ankitatutor.android.data.model.TypedCheck(
+                prompt = "Explain",
+                rubric = emptyList(),
+                modelAnswer = "Model",
+                altExample = "Old ex",
+            ),
+            summary = "Sum",
+        )
+
+        val res = client.simulateStudentAndRefineMasterclass(
+            config = AiKeyConfig(geminiKey = "gem_test"),
+            draftTopic = draft,
+            learnerDisengagements = "Weakest competency axes: COMPLEXITY (40%)",
+        )
+
+        assertTrue(res.isSuccess)
+        val audit = res.getOrThrow()
+        assertEquals(79, audit.rewardScore)
+        assertEquals(76, audit.beginnerScore)
+        assertEquals(82, audit.interviewerScore)
+        assertTrue(audit.redraftDirective.contains("4-element trace"))
+        assertTrue(audit.patchedTopic.useCaseEn.contains("phonebook"))
+    }
 }
