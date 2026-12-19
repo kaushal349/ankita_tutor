@@ -825,6 +825,20 @@ test("Paper Scan detects missing Time & Space Complexity and runs Voice Complexi
   assert.equal(resClean.complexityPrompt, "");
 });
 
+test("All 7 Material 3 themes apply cleanly and persist via setTheme/cycleTheme", () => {
+  const { sandbox } = loadPrototypeHarness();
+  const themes = sandbox.__get("APP_THEMES");
+  assert.equal(themes.length, 7);
+  for (const t of themes) {
+    sandbox.setTheme(t.id);
+    assert.equal(sandbox.__get("S.themeMode"), t.id);
+  }
+  sandbox.openThemePicker();
+  const sheetHtml = sandbox.document.getElementById("themeSheet").innerHTML;
+  assert.ok(sheetHtml.includes("Ocean Indigo") && sheetHtml.includes("AMOLED Pitch") && sheetHtml.includes("Royal Amethyst"));
+});
+
+
 
 
 

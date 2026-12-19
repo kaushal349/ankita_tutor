@@ -12,6 +12,7 @@
   --teal:#0c5b4c;--teal2:#0e7a64;--on-teal:#ffffff;--soft:#e4f2ec;
   --gold:#e8a317;--goldbg:#fdf3d7;--goldink:#593d00;
   --rose:#b83a48;--rosebg:#fbe3e6;
+  --hero-grad:linear-gradient(135deg,#0c5b4c,#083d33 65%,#0a2e3a);
   --stage:#10201b;--stage-cell:#173129;--stage-border:#3d6b5c;--stage-ink:#eafff5;--stage-cap:#ffe9a8;--stage-note:#bfe3d4;
   --shadow:0 6px 24px rgba(12,43,35,.08);
   --shell-bg:#dfe7e3;
@@ -21,9 +22,60 @@
   --teal:#3ec9a7;--teal2:#2aa98a;--on-teal:#05221b;--soft:#1c312b;
   --gold:#f2b93b;--goldbg:#332a12;--goldink:#f8d278;
   --rose:#ff8a94;--rosebg:#3a1a20;
+  --hero-grad:linear-gradient(135deg,#0f4c3f,#092b24 65%,#0a222b);
   --stage:#08110e;--stage-cell:#12241e;--stage-border:#2d5347;--stage-ink:#eafff5;--stage-cap:#ffe9a8;--stage-note:#a5d1c0;
   --shadow:0 8px 28px rgba(0,0,0,.4);
   --shell-bg:#070c0a;
+}
+[data-theme="ocean"]{
+  --bg:#f2f6fc;--surface:#ffffff;--surface-2:#e7effa;--ink:#10203a;--mut:#516582;--line:#d5e1f2;
+  --teal:#184e9e;--teal2:#2563eb;--on-teal:#ffffff;--soft:#e3eeff;
+  --gold:#e59819;--goldbg:#fef4dc;--goldink:#5e3c00;
+  --rose:#c23850;--rosebg:#fde4e9;
+  --hero-grad:linear-gradient(135deg,#184e9e,#123570 65%,#0c234a);
+  --stage:#0c182c;--stage-cell:#152745;--stage-border:#385b91;--stage-ink:#edf4ff;--stage-cap:#ffe69b;--stage-note:#b7d1f7;
+  --shadow:0 6px 24px rgba(24,78,158,.1);
+  --shell-bg:#dce5f2;
+}
+[data-theme="sunset"]{
+  --bg:#fbf6ef;--surface:#fffdf9;--surface-2:#f5eadb;--ink:#2b1e14;--mut:#735d4b;--line:#e9dac7;
+  --teal:#a8441e;--teal2:#c85a2b;--on-teal:#ffffff;--soft:#fae7dc;
+  --gold:#d98b14;--goldbg:#fdf0d5;--goldink:#5c3700;
+  --rose:#b53042;--rosebg:#fbe2e5;
+  --hero-grad:linear-gradient(135deg,#9a3a18,#6b2513 65%,#3f1912);
+  --stage:#22150e;--stage-cell:#332015;--stage-border:#704731;--stage-ink:#fff4e8;--stage-cap:#ffd98a;--stage-note:#ecc8aa;
+  --shadow:0 6px 24px rgba(120,56,22,.09);
+  --shell-bg:#ece0d1;
+}
+[data-theme="amethyst"]{
+  --bg:#110e1c;--surface:#1b172b;--surface-2:#241f38;--ink:#f0ecff;--mut:#a79ec7;--line:#322b4d;
+  --teal:#a78bfa;--teal2:#8b5cf6;--on-teal:#130b24;--soft:#282144;
+  --gold:#f5c249;--goldbg:#352a12;--goldink:#fce093;
+  --rose:#fb7185;--rosebg:#3e1a27;
+  --hero-grad:linear-gradient(135deg,#4c1d95,#2e1065 65%,#1e1b4b);
+  --stage:#0c0916;--stage-cell:#18132a;--stage-border:#4c3d7a;--stage-ink:#f3efff;--stage-cap:#fde293;--stage-note:#c7baf2;
+  --shadow:0 8px 28px rgba(0,0,0,.45);
+  --shell-bg:#090710;
+}
+[data-theme="amoled"]{
+  --bg:#000000;--surface:#0e0f12;--surface-2:#17191f;--ink:#f4f7fa;--mut:#9aa3b2;--line:#232730;
+  --teal:#22d3ee;--teal2:#06b6d4;--on-teal:#031c21;--soft:#0d262c;
+  --gold:#fbbf24;--goldbg:#2c2209;--goldink:#fde68a;
+  --rose:#fb7185;--rosebg:#32141b;
+  --hero-grad:linear-gradient(135deg,#0b2b34,#071920 65%,#040b10);
+  --stage:#000000;--stage-cell:#101418;--stage-border:#244852;--stage-ink:#ecfeff;--stage-cap:#fde68a;--stage-note:#a5f3fc;
+  --shadow:0 8px 28px rgba(0,0,0,.65);
+  --shell-bg:#000000;
+}
+[data-theme="rose"]{
+  --bg:#fdf5f7;--surface:#ffffff;--surface-2:#f8e9ee;--ink:#2d1620;--mut:#7a5665;--line:#ecd4dc;
+  --teal:#9f2755;--teal2:#be185d;--on-teal:#ffffff;--soft:#fce7ef;
+  --gold:#d98a16;--goldbg:#fdf2d7;--goldink:#5c3800;
+  --rose:#be123c;--rosebg:#ffe4e8;
+  --hero-grad:linear-gradient(135deg,#9f2755,#6e183b 65%,#441029);
+  --stage:#220e17;--stage-cell:#341624;--stage-border:#783856;--stage-ink:#fff0f5;--stage-cap:#ffe394;--stage-note:#f0bfd2;
+  --shadow:0 6px 24px rgba(159,39,85,.09);
+  --shell-bg:#f0dfe5;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--shell-bg);color:var(--ink);font-family:"Plus Jakarta Sans",system-ui,-apple-system,sans-serif;line-height:1.48;min-height:100vh}
@@ -111,7 +163,7 @@ body.android-native .phone-frame{width:100%;height:100vh;height:100dvh;max-heigh
 
 /* Cards & Components */
 .hero-card{
-  background:linear-gradient(135deg,#0c5b4c,#083d33 65%,#0a2e3a);color:#fff;
+  background:var(--hero-grad);color:#fff;
   border-radius:22px;padding:18px;position:relative;overflow:hidden;margin-bottom:14px;
 }
 .hero-card:after{content:"";position:absolute;right:-40px;top:-40px;width:140px;height:140px;border:24px solid rgba(232,163,23,.22);border-radius:50%}
@@ -205,7 +257,14 @@ body.android-native .phone-frame{width:100%;height:100vh;height:100dvh;max-heigh
   border-radius:18px;overflow:hidden;margin:10px 0;
   border:2px solid #cbd6d0;background:#111917;box-shadow:0 10px 28px rgba(10,36,28,.16);
 }
-[data-theme="dark"] .wb-player{border-color:#2d443c}
+[data-theme="dark"] .wb-player,[data-theme="amethyst"] .wb-player,[data-theme="amoled"] .wb-player{border-color:var(--line)}
+.theme-swatch-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.theme-swatch{
+  text-align:left;background:var(--surface);border:1.5px solid var(--line);border-radius:14px;
+  padding:9px 10px;display:flex;align-items:center;gap:9px;cursor:pointer;transition:all .15s;
+}
+.theme-swatch.on{border-color:var(--teal2);background:var(--soft);box-shadow:0 0 0 2px rgba(14,122,100,.16)}
+.theme-dot{width:28px;height:28px;border-radius:50%;flex-shrink:0;border:2px solid rgba(255,255,255,.5);box-shadow:0 2px 6px rgba(0,0,0,.18)}
 .wb-topbar{
   background:#15231f;color:#e7f3ee;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;
 }
@@ -392,13 +451,17 @@ pre.code{
         <div class="topbar-title" id="topTitle">PrepBoard</div>
         <div class="topbar-sub" id="topSub">Backend Java · Stripe Payments Edge</div>
       </div>
-      <div class="row" style="gap:6px">
+      <div class="row" style="gap:5px">
+        <button class="icon-pill" id="themePill" onclick="openThemePicker()" title="Switch color theme">🎨</button>
         <button class="icon-pill" id="hinglishPill" onclick="toggleHinglish()">💬 Hinglish</button>
         <button class="icon-pill" id="ttsPill" onclick="openVoiceStudio()" title="Tutor voice settings & audition">🔊 Voice</button>
       </div>
     </div>
 
     <div class="screen-body" id="screen"></div>
+    <div id="themeSheetBackdrop" class="hidden" style="position:absolute;inset:0;background:rgba(8,18,15,.52);z-index:34;display:flex;align-items:flex-end" onclick="if(event.target===this)closeThemePicker()">
+      <div id="themeSheet" style="width:100%;max-height:80%;overflow-y:auto;background:var(--surface);border-radius:24px 24px 0 0;padding:16px 16px 22px;box-shadow:0 -10px 30px rgba(0,0,0,.25)"></div>
+    </div>
     <div id="voiceSheetBackdrop" class="hidden" style="position:absolute;inset:0;background:rgba(8,18,15,.52);z-index:35;display:flex;align-items:flex-end" onclick="if(event.target===this)closeVoiceStudio()">
       <div id="voiceSheet" style="width:100%;max-height:82%;overflow-y:auto;background:var(--surface);border-radius:24px 24px 0 0;padding:16px 16px 20px;box-shadow:0 -10px 30px rgba(0,0,0,.25)"></div>
     </div>
@@ -9307,6 +9370,8 @@ if (typeof window !== "undefined") {
     render(true);
   };
   window.__handleAndroidBack = () => {
+    const themeBd = document.getElementById("themeSheetBackdrop");
+    if (themeBd && !themeBd.classList.contains("hidden")) { closeThemePicker(); return true; }
     const voiceBd = document.getElementById("voiceSheetBackdrop");
     if (voiceBd && !voiceBd.classList.contains("hidden")) { closeVoiceStudio(); return true; }
     const readerBd = document.getElementById("readerSheetBackdrop");
@@ -11964,12 +12029,12 @@ function renderPaperScanner() {
 
     <label class="xs"><strong>2. Snap or Upload Handwritten Notebook Page (Code + Time &amp; Space Big-O)</strong></label>
     <div class="row" style="margin:8px 0">
-      <label class="btn btn-primary btn-sm" style="cursor:pointer;flex:1">
-        📷 Camera / Photo
+      <label class="btn btn-primary ${isAndroidNativeApp() ? "btn-block" : "btn-sm"}" style="cursor:pointer;flex:1">
+        ${isAndroidNativeApp() ? "📷 Take Photo / Pick Notebook Page" : "📷 Camera / Photo"}
         <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePaperPhoto(this)">
       </label>
-      <button class="btn btn-tonal btn-sm" onclick="loadSampleNotebookPaper('buggy')">🐛 Sample (With Bug)</button>
-      <button class="btn btn-ghost btn-sm" onclick="loadSampleNotebookPaper('clean')">📝 Sample (Clean)</button>
+      ${isAndroidNativeApp() ? "" : `<button class="btn btn-tonal btn-sm" onclick="loadSampleNotebookPaper('buggy')">🐛 Sample (With Bug)</button>
+      <button class="btn btn-ghost btn-sm" onclick="loadSampleNotebookPaper('clean')">📝 Sample (Clean)</button>`}
     </div>`;
 
   if (scanState.imageDataUrl) {
@@ -13015,6 +13080,12 @@ function renderProgress() {
       </div>
     </div>`;
 
+  h += `<div class="sec-h"><span>🎨 Appearance &amp; Themes (${APP_THEMES.length})</span><span class="pill">${esc(currentThemeMeta().name)}</span></div>
+    <div class="card">
+      <div class="xs mut">Pick a light or dark Material 3 palette — applies instantly everywhere.</div>
+      ${renderThemeSwatchGrid()}
+    </div>`;
+
   h += `<div class="sec-h"><span>☁️ Web-Compatible Progress Sync</span></div>
     <div class="card">
       <p class="xs mut" style="margin-top:0">100% compatible with <code>ankita-tutor-progress.json</code> from your GitHub web starter. On Android, opens the Google Drive document picker with zero OAuth setup.</p>
@@ -13092,6 +13163,7 @@ function importProgressJson(input) {
         if (!a || (b.lastReviewedDate||"") > (a.lastReviewedDate||"") || (b.box||0) > (a.box||0)) S.flashcardSrs[id] = b;
       });
       if (typeof rem.activeTrack === "string" && ["guided","dsa","javacode","backend"].includes(rem.activeTrack)) S.activeTrack = rem.activeTrack;
+      if (typeof rem.themeMode === "string" && APP_THEMES.some(t => t.id === rem.themeMode)) S.themeMode = rem.themeMode;
       (rem.visits||[]).forEach(v => { if (v && !S.visits.includes(v)) S.visits.push(v); });
       S.visits.sort();
       if (rem.competencyGraph && rem.competencyGraph.axes) {
@@ -13152,11 +13224,62 @@ function toggleHinglish() {
   render(true);
 }
 function toggleAutoTts() { S.ttsEnabled = !S.ttsEnabled; save(); showToast("Auto Voice Read-Aloud: " + (S.ttsEnabled ? "ON" : "OFF")); render(true); }
-function applyTheme() {
-  document.documentElement.setAttribute("data-theme", S.themeMode === "dark" ? "dark" : "light");
-  document.getElementById("toggleThemeBtn").textContent = S.themeMode === "dark" ? "🌙 Theme: Dark" : "☀️ Theme: Light";
+const APP_THEMES = [
+  { id: "light", name: "Emerald Studio", ico: "🌿", mode: "Light", swatch: "linear-gradient(135deg,#0c5b4c 55%,#e8a317)" },
+  { id: "dark", name: "Midnight Emerald", ico: "🌙", mode: "Dark", swatch: "linear-gradient(135deg,#0d1513 50%,#3ec9a7)" },
+  { id: "ocean", name: "Ocean Indigo", ico: "🌊", mode: "Light", swatch: "linear-gradient(135deg,#184e9e 55%,#60a5fa)" },
+  { id: "sunset", name: "Warm Parchment", ico: "🌅", mode: "Light", swatch: "linear-gradient(135deg,#a8441e 55%,#f59e0b)" },
+  { id: "amethyst", name: "Royal Amethyst", ico: "🔮", mode: "Dark", swatch: "linear-gradient(135deg,#2e1065 50%,#a78bfa)" },
+  { id: "amoled", name: "AMOLED Pitch", ico: "⚫", mode: "OLED", swatch: "linear-gradient(135deg,#000000 50%,#22d3ee)" },
+  { id: "rose", name: "Rose Quartz", ico: "🌸", mode: "Light", swatch: "linear-gradient(135deg,#9f2755 55%,#f472b6)" }
+];
+function currentThemeMeta() {
+  return APP_THEMES.find(t => t.id === S.themeMode) || APP_THEMES[0];
 }
-function cycleTheme() { S.themeMode = S.themeMode === "dark" ? "light" : "dark"; save(); applyTheme(); }
+function renderThemeSwatchGrid() {
+  return `<div class="theme-swatch-grid">${APP_THEMES.map(t => `<button class="theme-swatch ${S.themeMode === t.id ? "on" : ""}" onclick="setTheme('${t.id}')">
+    <span class="theme-dot" style="background:${t.swatch}"></span>
+    <span style="min-width:0">
+      <div style="font-weight:800;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.ico} ${esc(t.name)}</div>
+      <div class="xs mut">${esc(t.mode)}${S.themeMode === t.id ? " · Active" : ""}</div>
+    </span>
+  </button>`).join("")}</div>`;
+}
+function openThemePicker() {
+  const bd = document.getElementById("themeSheetBackdrop");
+  const sh = document.getElementById("themeSheet");
+  if (!bd || !sh) return;
+  sh.innerHTML = `<div class="row-between" style="margin-bottom:6px">
+      <div><h3 style="margin:0;font-family:Newsreader,serif;font-size:19px">🎨 Choose App Theme</h3><div class="xs mut">${APP_THEMES.length} Material 3 light &amp; dark palettes</div></div>
+      <button class="btn btn-ghost btn-sm" onclick="closeThemePicker()">Done</button>
+    </div>${renderThemeSwatchGrid()}`;
+  bd.classList.remove("hidden");
+}
+function closeThemePicker() {
+  const bd = document.getElementById("themeSheetBackdrop");
+  if (bd) bd.classList.add("hidden");
+}
+function setTheme(id) {
+  if (!APP_THEMES.some(t => t.id === id)) return;
+  S.themeMode = id;
+  save();
+  applyTheme();
+  const bd = document.getElementById("themeSheetBackdrop");
+  if (bd && !bd.classList.contains("hidden")) openThemePicker();
+  render(true);
+  showToast("Theme: " + currentThemeMeta().name);
+}
+function applyTheme() {
+  const meta = currentThemeMeta();
+  document.documentElement.setAttribute("data-theme", meta.id);
+  const btn = document.getElementById("toggleThemeBtn");
+  if (btn) btn.textContent = `${meta.ico} Theme: ${meta.name}`;
+}
+function cycleTheme() {
+  const idx = APP_THEMES.findIndex(t => t.id === S.themeMode);
+  const next = APP_THEMES[(idx + 1) % APP_THEMES.length];
+  setTheme(next.id);
+}
 function toggleFullscreen() {
   document.body.classList.toggle("fullscreen-mode");
   const isFull = document.body.classList.contains("fullscreen-mode");
