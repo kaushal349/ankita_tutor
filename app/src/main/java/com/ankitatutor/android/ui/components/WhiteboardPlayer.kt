@@ -427,7 +427,7 @@ fun WhiteboardPlayer(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(AppIcons.Sparkles, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                                    Icon(AppIcons.AiSpark, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                                     Text(
                                         text = "Class Paused · Doubt on Slide ${safeIndex + 1}/${frames.size}",
                                         style = MaterialTheme.typography.labelLarge,
@@ -504,8 +504,8 @@ fun WhiteboardPlayer(
                                     )
                                 } else if (doubtReply.isNotBlank()) {
                                     RichFormattedText(
-                                        text = doubtReply,
-                                        color = boardInk,
+                                        raw = doubtReply,
+                                        textColor = boardInk,
                                     )
                                     TextButton(onClick = {
                                         doubtDraft = ""
@@ -666,7 +666,7 @@ fun WhiteboardPlayer(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                                 ) {
                                     Icon(
-                                        imageVector = AppIcons.Sparkles,
+                                        imageVector = AppIcons.AiSpark,
                                         contentDescription = "Ask a doubt",
                                         tint = if (doubtOpen) (if (chalkMode) Color(0xFF06211A) else Color.White) else accent,
                                         modifier = Modifier.size(14.dp),
