@@ -664,7 +664,7 @@ class AiTutorClient(
             val style = buildString {
                 append(config.tutorStyle)
                 if (hinglish) {
-                    append(", speaking respectful balanced Hinglish with clear English technical terms")
+                    append(", speaking respectful balanced Hinglish with clear English technical terms, and ALWAYS pronouncing all numbers, counts, and magnitudes in English (e.g. four, ten, hundred, ten lakh, one million — never Hindi number words)")
                 } else {
                     append(", speaking clear, warm, pure English")
                 }
@@ -819,7 +819,7 @@ class AiTutorClient(
         val style = buildString {
             append(config.tutorStyle)
             if (hinglish) {
-                append(", speaking respectful balanced Hinglish with clear English technical terms")
+                append(", speaking respectful balanced Hinglish with clear English technical terms, and ALWAYS pronouncing all numbers, counts, and magnitudes in English (e.g. four, ten, hundred, ten lakh, one million — never Hindi number words)")
             } else {
                 append(", speaking clear, warm, pure English")
             }
@@ -948,6 +948,15 @@ class AiTutorClient(
                 .replace("2^n", "2 to the power n")
                 .replace("∞", " infinity ")
                 .replace(Regex("₹(\\d+)"), "$1 rupees")
+                .map { ch ->
+                    // Generic Unicode digit normalization (Devanagari ०-९ or any script digits -> ASCII 0-9)
+                    if (ch !in '0'..'9' && Character.isDigit(ch)) {
+                        val v = Character.getNumericValue(ch)
+                        if (v in 0..9) ('0'.code + v).toChar() else ch
+                    } else {
+                        ch
+                    }
+                }.joinToString("")
                 .replace(Regex("~(\\d+)ms"), "around $1 milliseconds")
                 .replace("count++", "count plus plus")
                 .replace("Deque<Character>", "Deque of Character")
@@ -1030,7 +1039,7 @@ class AiTutorClient(
               * Edge-case frames: Tricky edge cases (unsorted/invalid input, empty, single item, duplicates, overflow, cycle/negative edge) traced step-by-step
               * Implementation frames: Worked Java DSA Problem #1 and #2 visual dry run + exact Time & Space Big-O derivation
               * Closing frames: Production engineering trade-offs, interview follow-ups & memory cheatsheet
-            - Each frame MUST have 2-6 concise `items`, `highlighted`/`done`/`dimmed` indices, `pointers` (string like "0:L,3:R"), a rich 2-3 sentence English `caption`, a crisp `note`, AND `speechHi` (warm conversational Indian-teacher spoken narration in Devanagari+English for audio ONLY — 2-3 natural unhurried sentences per slide!).
+            - Each frame MUST have 2-6 concise `items`, `highlighted`/`done`/`dimmed` indices, `pointers` (string like "0:L,3:R"), a rich 2-3 sentence English `caption`, a crisp `note`, AND `speechHi` (warm conversational Indian-teacher spoken narration in Devanagari+English for audio ONLY — 2-3 natural unhurried sentences per slide; ALWAYS write numbers/counts in English digits/words like "4 items", "10 lakh", "1 million", NEVER Hindi number words like चार, दस, हज़ार, लाख!).
             - `step1Body` MUST be a thorough, multi-paragraph textbook breakdown (400-650 words): intuition, mandatory preconditions & when the technique does NOT apply, why naive breaks, exact invariant proof-by-example, naive vs optimal comparison, and common misconceptions.
             - `step2Body` MUST be an interview-grade Java & DSA Implementation Guide (500-850 words) containing **2 complete runnable Java methods** (with clean ```java code blocks, line-by-line reasoning, Time & Space Big-O derivation, edge-case checks, and 2 senior interviewer follow-up traps!).
             - Return ONLY valid JSON matching this exact schema:
