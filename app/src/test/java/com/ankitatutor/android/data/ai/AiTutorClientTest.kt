@@ -90,7 +90,7 @@ class AiTutorClientTest {
 
     @Test
     fun `synthesizeNaturalSpeech calls Gemini 3_8 TTS v1beta interactions and decodes WAV`() = runTest {
-        val fakeWavB64 = java.util.Base64.getEncoder().encodeToString("RIFFfakewav".toByteArray())
+        val fakeWavB64 = java.util.Base64.getEncoder().encodeToString("RIFF0000WAVE".toByteArray())
         geminiServer.enqueue(
             MockResponse().setResponseCode(200).setBody(
                 """{"steps":[{"type":"model_output","content":[{"type":"audio","mime_type":"audio/wav","data":"$fakeWavB64"}]}]}""",
@@ -104,7 +104,7 @@ class AiTutorClientTest {
         )
 
         assertTrue(result.isSuccess)
-        assertEquals("RIFFfakewav", String(result.getOrThrow()))
+        assertEquals("RIFF0000WAVE", String(result.getOrThrow()))
 
         val req = geminiServer.takeRequest()
         assertEquals("/v1beta/interactions", req.path)
