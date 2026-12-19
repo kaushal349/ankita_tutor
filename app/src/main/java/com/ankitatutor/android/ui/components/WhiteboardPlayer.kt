@@ -71,6 +71,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.ankitatutor.android.data.model.AnimationFrame
 import com.ankitatutor.android.data.model.AnimationSpec
 import kotlinx.coroutines.CompletableDeferred
@@ -425,122 +427,132 @@ fun WhiteboardPlayer(
                     }
                 }
 
-                // Live Interactive "Ask Doubt" Pause Overlay (works in Portrait & Landscape Fullscreen!)
+                // Live Interactive "Ask Doubt" Pause Dialog (full-window + imePadding so Landscape Fullscreen stays spacious!)
                 if (doubtOpen && onAskDoubt != null) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (chalkMode) Color(0xF50B1C18) else Color(0xF8FFFFFF),
-                        border = BorderStroke(1.5.dp, accent),
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .fillMaxSize()
-                            .padding(8.dp)
-                            .imePadding(),
+                    val closeDoubt: () -> Unit = {
+                        doubtOpen = false
+                        onStopSpeaking()
+                        if (wasPlayingBeforeDoubt) playing = true
+                    }
+                    Dialog(
+                        onDismissRequest = closeDoubt,
+                        properties = DialogProperties(
+                            usePlatformDefaultWidth = false,
+                            decorFitsSystemWindows = false,
+                        ),
                     ) {
-                        Column(
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                .background(Color(0x99000000))
+                                .imePadding()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(AppIcons.AiSpark, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-                                    Text(
-                                        text = "Class Paused · Doubt on Slide ${safeIndex + 1}/${frames.size}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = accent,
-                                    )
-                                }
-                                Button(
-                                    onClick = {
-                                        doubtOpen = false
-                                        onStopSpeaking()
-                                        if (wasPlayingBeforeDoubt) playing = true
-                                    },
-                                ) {
-                                    Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Resume")
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                OutlinedTextField(
-                                    value = doubtDraft,
-                                    onValueChange = { doubtDraft = it },
-                                    placeholder = { Text("Ask why, edge case, or precondition...") },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (onRequestDoubtMic != null) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            onStopSpeaking()
-                                            onRequestDoubtMic { spoken ->
-                                                doubtDraft = spoken
-                                                if (spoken.isNotBlank()) {
-                                                    onAskDoubt(captionText, frame.items, spoken)
-                                                }
-                                            }
-                                        },
-                                    ) {
-                                        Icon(AppIcons.Mic, contentDescription = "Speak doubt", modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                                Button(
-                                    onClick = {
-                                        val q = doubtDraft.trim()
-                                        if (q.isNotBlank()) onAskDoubt(captionText, frame.items, q)
-                                    },
-                                    enabled = !doubtBusy && doubtDraft.isNotBlank(),
-                                ) {
-                                    if (doubtBusy) {
-                                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        Text("Ask")
-                                    }
-                                }
-                            }
-
-                            Column(
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (chalkMode) Color(0xFA0B1C18) else Color(0xFAFFFFFF),
+                                border = BorderStroke(1.5.dp, accent),
                                 modifier = Modifier
-                                    .weight(1f)
                                     .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    .heightIn(min = 210.dp, max = 520.dp),
                             ) {
-                                if (doubtBusy) {
-                                    Text(
-                                        text = "Mentor is explaining your doubt for this exact step...",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = boardMuted,
-                                    )
-                                } else if (doubtReply.isNotBlank()) {
-                                    RichFormattedText(
-                                        raw = doubtReply,
-                                        textColor = boardInk,
-                                    )
-                                    TextButton(onClick = {
-                                        doubtDraft = ""
-                                        onClearDoubt()
-                                    }) {
-                                        Text("Ask Another Question", color = accent)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp)
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Icon(AppIcons.AiSpark, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                                            Text(
+                                                text = "Class Paused · Doubt on Slide ${safeIndex + 1}/${frames.size}",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = accent,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Button(onClick = closeDoubt) {
+                                            Icon(AppIcons.Play, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Resume")
+                                        }
                                     }
-                                } else {
-                                    Text(
-                                        text = "Slide context: $captionText",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = boardMuted,
-                                    )
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        OutlinedTextField(
+                                            value = doubtDraft,
+                                            onValueChange = { doubtDraft = it },
+                                            placeholder = { Text("Ask why, edge case, or precondition...") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (onRequestDoubtMic != null) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    onStopSpeaking()
+                                                    onRequestDoubtMic { spoken ->
+                                                        doubtDraft = spoken
+                                                    }
+                                                },
+                                            ) {
+                                                Icon(AppIcons.Mic, contentDescription = "Speak doubt", modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                        Button(
+                                            onClick = {
+                                                val q = doubtDraft.trim()
+                                                if (q.isNotBlank()) onAskDoubt(captionText, frame.items, q)
+                                            },
+                                            enabled = !doubtBusy && doubtDraft.isNotBlank(),
+                                        ) {
+                                            if (doubtBusy) {
+                                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                            } else {
+                                                Text("Ask")
+                                            }
+                                        }
+                                    }
+
+                                    if (doubtBusy) {
+                                        Text(
+                                            text = "Mentor is explaining your doubt for this exact step...",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = boardMuted,
+                                        )
+                                    } else if (doubtReply.isNotBlank()) {
+                                        RichFormattedText(
+                                            raw = doubtReply,
+                                            textColor = boardInk,
+                                        )
+                                        TextButton(onClick = {
+                                            doubtDraft = ""
+                                            onClearDoubt()
+                                        }) {
+                                            Text("Ask Another Question", color = accent)
+                                        }
+                                    } else {
+                                        Text(
+                                            text = "Slide context: $captionText",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = boardMuted,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -576,7 +588,7 @@ fun WhiteboardPlayer(
                                         else -> boardBorder
                                     },
                                 )
-                                .clickable {
+                                .clickable(enabled = !doubtOpen) {
                                     playing = false
                                     onStopSpeaking()
                                     frameIndex = idx
@@ -601,7 +613,7 @@ fun WhiteboardPlayer(
                             color = accent,
                             modifier = Modifier
                                 .size(38.dp)
-                                .clickable {
+                                .clickable(enabled = !doubtOpen) {
                                     if (playing) {
                                         playing = false
                                         onStopSpeaking()
@@ -629,13 +641,13 @@ fun WhiteboardPlayer(
                                 frameIndex = prev
                                 if (narrateEnabled) onSpeak(frameSpeechText(frames[prev], hinglish), null)
                             },
-                            enabled = safeIndex > 0,
+                            enabled = !doubtOpen && safeIndex > 0,
                             modifier = Modifier.size(34.dp),
                         ) {
                             Icon(
                                 imageVector = AppIcons.SkipPrev,
                                 contentDescription = "Previous slide",
-                                tint = if (safeIndex > 0) boardInk else boardMuted.copy(alpha = 0.4f),
+                                tint = if (!doubtOpen && safeIndex > 0) boardInk else boardMuted.copy(alpha = 0.4f),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -648,13 +660,13 @@ fun WhiteboardPlayer(
                                 frameIndex = next
                                 if (narrateEnabled) onSpeak(frameSpeechText(frames[next], hinglish), null)
                             },
-                            enabled = safeIndex < frames.lastIndex,
+                            enabled = !doubtOpen && safeIndex < frames.lastIndex,
                             modifier = Modifier.size(34.dp),
                         ) {
                             Icon(
                                 imageVector = AppIcons.SkipNext,
                                 contentDescription = "Next slide",
-                                tint = if (safeIndex < frames.lastIndex) boardInk else boardMuted.copy(alpha = 0.4f),
+                                tint = if (!doubtOpen && safeIndex < frames.lastIndex) boardInk else boardMuted.copy(alpha = 0.4f),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -678,6 +690,7 @@ fun WhiteboardPlayer(
                                         doubtOpen = true
                                     } else {
                                         doubtOpen = false
+                                        onStopSpeaking()
                                         if (wasPlayingBeforeDoubt) playing = true
                                     }
                                 },
@@ -858,8 +871,10 @@ private fun DrawScope.drawSketchDiagram(
             if (items.size == 1) {
                 rects.add(Rect(cx - nodeW / 2f, cy - nodeH / 2f, cx + nodeW / 2f, cy + nodeH / 2f))
             } else {
-                val rx = ((usableW - nodeW) / 2f).coerceIn(48.dp.toPx(), usableW * 0.38f)
-                val ry = ((usableH - nodeH) / 2f).coerceIn(32.dp.toPx(), usableH * 0.38f)
+                val maxRx = (usableW * 0.38f).coerceAtLeast(1f)
+                val rx = ((usableW - nodeW) / 2f).coerceIn(min(48.dp.toPx(), maxRx), maxRx)
+                val maxRy = (usableH * 0.38f).coerceAtLeast(1f)
+                val ry = ((usableH - nodeH) / 2f).coerceIn(min(32.dp.toPx(), maxRy), maxRy)
                 for (i in items.indices) {
                     val angle = PI + (2.0 * PI * i / items.size)
                     val x = cx + (rx * cos(angle)).toFloat()

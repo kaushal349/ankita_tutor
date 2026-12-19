@@ -32,6 +32,7 @@ import com.ankitatutor.android.data.repository.TutorRepository
 import com.ankitatutor.android.data.storage.GoogleDriveSyncManager
 import com.ankitatutor.android.data.storage.SecureKeyStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
 
 /**
@@ -216,7 +217,7 @@ class MasterclassPrepWorker(
         if (cfg.geminiKey.isNotBlank() && slides.isNotEmpty()) {
             publishProgress("Stage 3/3 · Caching uniform studio voice (0/${slides.size})...", 0, slides.size, indeterminate = false)
             try {
-                aiClient.preloadDeterministicSlides(cfg, slides, hinglish, paceDelayMs = 4200L) { done, total ->
+                aiClient.preloadDeterministicSlides(cfg, slides, hinglish) { done, total ->
                     if (!isStopped) {
                         val status = "Stage 3/3 · Caching uniform studio voice ($done/$total)..."
                         setProgressAsync(
@@ -372,7 +373,9 @@ class MasterclassPrepWorker(
             .setAutoCancel(true)
             .setContentIntent(pi)
             .build()
-        NotificationManagerCompat.from(applicationContext).notify(PREP_DONE_NOTIF_ID, notif)
+        runCatching {
+            NotificationManagerCompat.from(applicationContext).notify(PREP_DONE_NOTIF_ID, notif)
+        }
     }
 
     companion object {
@@ -408,55 +411,66 @@ class DriveSyncWorker(
             return Result.success()
         }
 
-        val pushOnly = inputData.getBoolean(KEY_PUSH_ONLY, false)
-        val repo = TutorRepository(applicationContext)
-        val keyStore = SecureKeyStore(applicationContext)
-        var progress = runCatching { repo.loadProgressReadOnly() }.getOrDefault(UserProgress())
-        var keys = runCatching { keyStore.load() }.getOrDefault(AiKeyConfig())
+        return GoogleDriveSyncManager.syncTransactionMutex.withLock {
+            val pushOnly = inputData.getBoolean(KEY_PUSH_ONLY, false) || driveSync.isPendingAuthoritativePush()
+            val repo = TutorRepository(applicationContext)
+            val keyStore = SecureKeyStore(applicationContext)
+            var progress = runCatching { repo.loadProgressReadOnly() }.getOrDefault(UserProgress())
+            var keys = runCatching { keyStore.load() }.getOrDefault(AiKeyConfig())
+            var pulledRemote = false
 
-        if (!pushOnly) {
-            // Pull & merge remote progress + restore keys ONLY when local device has no keys configured yet
-            driveSync.readFromDrive().onSuccess { remoteRaw ->
-                if (remoteRaw.isNotBlank()) {
-                    repo.parseAndMergeImport(progress, remoteRaw).onSuccess { merged ->
-                        progress = merged
-                        repo.saveProgress(merged)
-                    }
-                    if (!keys.hasAnyKey && keys.githubToken.isBlank()) {
-                        repo.extractCloudKeyBackup(remoteRaw)?.let { backup ->
-                            val restored = keys.copy(
-                                geminiKey = backup.geminiKey,
-                                groqKey = backup.groqKey,
-                                githubToken = backup.githubToken,
-                                geminiModel = backup.geminiModel.ifBlank { AiKeyConfig.DEFAULT_GEMINI_MODEL },
-                                groqModel = backup.groqModel.ifBlank { AiKeyConfig.DEFAULT_GROQ_MODEL },
-                                tutorVoice = backup.tutorVoice.ifBlank { AiKeyConfig.DEFAULT_TUTOR_VOICE },
-                            )
-                            if (restored.hasAnyKey || restored.githubToken.isNotBlank()) {
-                                keyStore.save(restored)
-                                keys = restored
+            if (!pushOnly) {
+                // Pull & merge remote progress + restore keys ONLY when local device has no keys configured yet
+                driveSync.readFromDrive().onSuccess { remoteRaw ->
+                    if (remoteRaw.isNotBlank()) {
+                        repo.parseAndMergeImport(progress, remoteRaw).onSuccess { merged ->
+                            progress = merged
+                            repo.saveProgress(merged)
+                            pulledRemote = true
+                        }
+                        if (!keys.hasAnyKey && keys.githubToken.isBlank()) {
+                            repo.extractCloudKeyBackup(remoteRaw)?.let { backup ->
+                                val restored = keys.copy(
+                                    geminiKey = backup.geminiKey,
+                                    groqKey = backup.groqKey,
+                                    githubToken = backup.githubToken,
+                                    geminiModel = backup.geminiModel.ifBlank { AiKeyConfig.DEFAULT_GEMINI_MODEL },
+                                    groqModel = backup.groqModel.ifBlank { AiKeyConfig.DEFAULT_GROQ_MODEL },
+                                    tutorVoice = backup.tutorVoice.ifBlank { AiKeyConfig.DEFAULT_TUTOR_VOICE },
+                                )
+                                if (restored.hasAnyKey || restored.githubToken.isNotBlank()) {
+                                    keyStore.save(restored)
+                                    keys = restored
+                                    pulledRemote = true
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        val bundle = repo.encodeCloudSyncBundle(progress, keys)
-        val writeRes = driveSync.writeToDrive(bundle)
-        return if (writeRes.isSuccess) {
-            Result.success(workDataOf(KEY_LAST_SYNC to writeRes.getOrDefault("")))
-        } else {
-            val err = writeRes.exceptionOrNull()
-            if (err is CancellationException) throw err
-            if (err is SecurityException) return Result.failure() // Revoked SAF permission — don't spin retries
-            if (runAttemptCount < 4) Result.retry() else Result.failure()
+            val bundle = repo.encodeCloudSyncBundle(progress, keys)
+            val writeRes = driveSync.writeToDrive(bundle)
+            if (writeRes.isSuccess) {
+                Result.success(
+                    workDataOf(
+                        KEY_LAST_SYNC to writeRes.getOrDefault(""),
+                        KEY_PULLED_REMOTE to pulledRemote,
+                    ),
+                )
+            } else {
+                val err = writeRes.exceptionOrNull()
+                if (err is CancellationException) throw err
+                if (err is SecurityException) return@withLock Result.failure() // Revoked SAF permission — don't spin retries
+                if (runAttemptCount < 4) Result.retry() else Result.failure()
+            }
         }
     }
 
     companion object {
         const val KEY_PUSH_ONLY = "pushOnly"
         const val KEY_LAST_SYNC = "lastSyncedIso"
+        const val KEY_PULLED_REMOTE = "pulledRemote"
     }
 }
 
@@ -514,12 +528,18 @@ object BackgroundWorkScheduler {
     }
 
     fun enqueueDriveSync(context: Context, pushOnly: Boolean = false, delaySeconds: Long = 2L) {
+        val driveSync = GoogleDriveSyncManager(context)
+        if (pushOnly) {
+            // Durable flag survives ExistingWorkPolicy.REPLACE & offline app restarts until writeToDrive() succeeds!
+            driveSync.markPendingAuthoritativePush()
+        }
+        val effectivePushOnly = pushOnly || driveSync.isPendingAuthoritativePush()
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
         val builder = OneTimeWorkRequestBuilder<DriveSyncWorker>()
             .setConstraints(constraints)
-            .setInputData(workDataOf(DriveSyncWorker.KEY_PUSH_ONLY to pushOnly))
+            .setInputData(workDataOf(DriveSyncWorker.KEY_PUSH_ONLY to effectivePushOnly))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
         if (delaySeconds > 0L) {
             builder.setInitialDelay(delaySeconds, TimeUnit.SECONDS)

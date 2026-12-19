@@ -32,6 +32,7 @@ import com.ankitatutor.android.domain.InterviewTimerPresets
 import com.ankitatutor.android.domain.JavaWalkthroughCatalog
 import com.ankitatutor.android.domain.TypedEvaluation
 import com.ankitatutor.android.notifications.BackgroundWorkScheduler
+import com.ankitatutor.android.notifications.DriveSyncWorker
 import com.ankitatutor.android.notifications.MasterclassPrepWorker
 import com.ankitatutor.android.notifications.StudyReminderScheduler
 import com.ankitatutor.android.ui.theme.AppThemeId
@@ -199,6 +200,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     private var speechJob: Job? = null
     private var driveAutoSyncJob: Job? = null
     private var lastHandledPrepWorkId: java.util.UUID? = null
+    private var lastHandledDriveWorkId: java.util.UUID? = null
     private var sawRunningPrepWork = false
     private var mediaPlayer: MediaPlayer? = null
     private var speechSeq = 0
@@ -255,6 +257,43 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                 syncWithGoogleDriveNow(silent = true)
             }
             observeBackgroundPrepWork()
+            observeBackgroundDriveSync()
+        }
+    }
+
+    private fun observeBackgroundDriveSync() {
+        viewModelScope.launch {
+            WorkManager.getInstance(getApplication())
+                .getWorkInfosForUniqueWorkFlow(BackgroundWorkScheduler.DRIVE_SYNC_WORK_NAME)
+                .collect { infos ->
+                    val info = infos.firstOrNull { it.state == WorkInfo.State.SUCCEEDED } ?: return@collect
+                    if (lastHandledDriveWorkId == info.id) return@collect
+                    lastHandledDriveWorkId = info.id
+                    val ts = info.outputData.getString(DriveSyncWorker.KEY_LAST_SYNC).orEmpty()
+                    val pulledRemote = info.outputData.getBoolean(DriveSyncWorker.KEY_PULLED_REMOTE, false)
+                    if (ts.isNotBlank()) {
+                        _ui.update { it.copy(cloudSync = it.cloudSync.copy(lastSyncedIso = ts)) }
+                    }
+                    if (pulledRemote && !driveSync.isPendingAuthoritativePush()) {
+                        val diskProgress = runCatching { repository.loadProgressReadOnly() }.getOrNull()
+                        val diskKeys = withContext(Dispatchers.IO) { runCatching { keyStore.load() }.getOrNull() }
+                        _ui.update { st ->
+                            val mergedProgress = if (diskProgress != null) {
+                                AdaptiveEngine.mergeProgress(st.progress, diskProgress)
+                            } else {
+                                st.progress
+                            }
+                            val nextKeys = if (diskKeys != null && !st.keyConfig.hasAnyKey && st.keyConfig.githubToken.isBlank() &&
+                                (diskKeys.hasAnyKey || diskKeys.githubToken.isNotBlank())
+                            ) {
+                                diskKeys
+                            } else {
+                                st.keyConfig
+                            }
+                            st.copy(progress = mergedProgress, keyConfig = nextKeys)
+                        }
+                    }
+                }
         }
     }
 
@@ -354,7 +393,11 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun scheduleDriveAutoSync(pushOnly: Boolean = false) {
         val sync = _ui.value.cloudSync
-        if (!sync.hasDriveLink || !sync.autoSyncEnabled) return
+        if (!sync.hasDriveLink) return
+        if (pushOnly) {
+            driveSync.markPendingAuthoritativePush()
+        }
+        if (!sync.autoSyncEnabled) return
         // Single serialized background writer via WorkManager (2s debounce, NetworkType.CONNECTED, exponential backoff)
         // — zero race with ViewModel!
         BackgroundWorkScheduler.enqueueDriveSync(getApplication(), pushOnly = pushOnly, delaySeconds = if (pushOnly) 0L else 2L)
@@ -495,54 +538,59 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         if (_ui.value.cloudSyncBusy) return
         _ui.update { it.copy(cloudSyncBusy = true) }
         viewModelScope.launch {
-            var restoredKeys = false
-            // Pull & merge remote progress + auto-restore backed-up API keys ONLY when local keys are not yet configured
-            driveSync.readFromDrive().onSuccess { remoteRaw ->
-                if (remoteRaw.isNotBlank()) {
-                    repository.parseAndMergeImport(_ui.value.progress, remoteRaw).onSuccess { merged ->
-                        _ui.update { it.copy(progress = merged) }
-                        progressWriteMutex.withLock { repository.saveProgress(merged) }
-                    }
-                    val cur = _ui.value.keyConfig
-                    if (!cur.hasAnyKey && cur.githubToken.isBlank()) {
-                        repository.extractCloudKeyBackup(remoteRaw)?.let { backup ->
-                            val restored = cur.copy(
-                                geminiKey = backup.geminiKey,
-                                groqKey = backup.groqKey,
-                                githubToken = backup.githubToken,
-                                geminiModel = backup.geminiModel.ifBlank { AiKeyConfig.DEFAULT_GEMINI_MODEL },
-                                groqModel = backup.groqModel.ifBlank { AiKeyConfig.DEFAULT_GROQ_MODEL },
-                                tutorVoice = backup.tutorVoice.ifBlank { AiKeyConfig.DEFAULT_TUTOR_VOICE },
-                            )
-                            if (restored.hasAnyKey || restored.githubToken.isNotBlank()) {
-                                withContext(Dispatchers.IO) { keyStore.save(restored) }
-                                _ui.update { it.copy(keyConfig = restored) }
-                                restoredKeys = true
+            GoogleDriveSyncManager.syncTransactionMutex.withLock {
+                var restoredKeys = false
+                val pushOnly = driveSync.isPendingAuthoritativePush()
+                if (!pushOnly) {
+                    // Pull & merge remote progress + auto-restore backed-up API keys ONLY when local keys are not yet configured
+                    driveSync.readFromDrive().onSuccess { remoteRaw ->
+                        if (remoteRaw.isNotBlank()) {
+                            repository.parseAndMergeImport(_ui.value.progress, remoteRaw).onSuccess { merged ->
+                                _ui.update { it.copy(progress = merged) }
+                                progressWriteMutex.withLock { repository.saveProgress(merged) }
+                            }
+                            val cur = _ui.value.keyConfig
+                            if (!cur.hasAnyKey && cur.githubToken.isBlank()) {
+                                repository.extractCloudKeyBackup(remoteRaw)?.let { backup ->
+                                    val restored = cur.copy(
+                                        geminiKey = backup.geminiKey,
+                                        groqKey = backup.groqKey,
+                                        githubToken = backup.githubToken,
+                                        geminiModel = backup.geminiModel.ifBlank { AiKeyConfig.DEFAULT_GEMINI_MODEL },
+                                        groqModel = backup.groqModel.ifBlank { AiKeyConfig.DEFAULT_GROQ_MODEL },
+                                        tutorVoice = backup.tutorVoice.ifBlank { AiKeyConfig.DEFAULT_TUTOR_VOICE },
+                                    )
+                                    if (restored.hasAnyKey || restored.githubToken.isNotBlank()) {
+                                        withContext(Dispatchers.IO) { keyStore.save(restored) }
+                                        _ui.update { it.copy(keyConfig = restored) }
+                                        restoredKeys = true
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
-            val latest = _ui.value
-            val payload = repository.encodeCloudSyncBundle(latest.progress, latest.keyConfig)
-            driveSync.writeToDrive(payload).onSuccess { ts ->
-                _ui.update {
-                    it.copy(
-                        cloudSyncBusy = false,
-                        cloudSync = it.cloudSync.copy(lastSyncedIso = ts),
-                    )
+                val latest = _ui.value
+                val payload = repository.encodeCloudSyncBundle(latest.progress, latest.keyConfig)
+                driveSync.writeToDrive(payload).onSuccess { ts ->
+                    _ui.update {
+                        it.copy(
+                            cloudSyncBusy = false,
+                            cloudSync = it.cloudSync.copy(lastSyncedIso = ts),
+                        )
+                    }
+                    if (!silent) {
+                        showToast(
+                            if (restoredKeys) "Synced with Google Drive & auto-loaded API keys!"
+                            else "Synced cleanly with Google Drive (auto-sync active)!",
+                        )
+                    } else if (restoredKeys) {
+                        showToast("API keys auto-loaded from Google Drive backup")
+                    }
+                }.onFailure { err ->
+                    _ui.update { it.copy(cloudSyncBusy = false) }
+                    if (!silent) showToast(err.message ?: "Google Drive sync failed")
                 }
-                if (!silent) {
-                    showToast(
-                        if (restoredKeys) "Synced with Google Drive & auto-loaded API keys!"
-                        else "Synced cleanly with Google Drive (auto-sync active)!",
-                    )
-                } else if (restoredKeys) {
-                    showToast("API keys auto-loaded from Google Drive backup")
-                }
-            }.onFailure { err ->
-                _ui.update { it.copy(cloudSyncBusy = false) }
-                if (!silent) showToast(err.message ?: "Google Drive sync failed")
             }
         }
     }
@@ -661,7 +709,12 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
 
         if (cfg.geminiKey.isNotBlank()) {
             speechJob = viewModelScope.launch {
-                val wavResult = aiClient.synthesizeNaturalSpeech(cfg, text, hinglish)
+                val wavResult = aiClient.synthesizeNaturalSpeech(
+                    config = cfg,
+                    rawText = text,
+                    hinglish = hinglish,
+                    maxRateLimitRetries = 2,
+                )
                 if (mySeq != speechSeq) return@launch
                 val cnt = withContext(Dispatchers.IO) { aiClient.ttsCacheCount() }
                 _ui.update { it.copy(ttsCacheCount = cnt) }
@@ -707,10 +760,12 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
             }
             return
         }
+        var mp: MediaPlayer? = null
         runCatching {
-            val mp = MediaPlayer()
-            mp.setDataSource(tmpPath)
-            mp.setOnPreparedListener { player ->
+            val playerInstance = MediaPlayer()
+            mp = playerInstance
+            playerInstance.setDataSource(tmpPath)
+            playerInstance.setOnPreparedListener { player ->
                 if (seq != speechSeq) {
                     runCatching { player.release() }
                     return@setOnPreparedListener
@@ -723,12 +778,12 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 player.start()
             }
-            mp.setOnCompletionListener { player ->
+            playerInstance.setOnCompletionListener { player ->
                 runCatching { player.release() }
                 if (mediaPlayer === player) mediaPlayer = null
                 if (seq == speechSeq) onDone?.invoke()
             }
-            mp.setOnErrorListener { player, _, _ ->
+            playerInstance.setOnErrorListener { player, _, _ ->
                 runCatching { player.release() }
                 if (mediaPlayer === player) mediaPlayer = null
                 if (seq == speechSeq) {
@@ -738,9 +793,11 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 true
             }
-            mediaPlayer = mp
-            mp.prepareAsync()
+            mediaPlayer = playerInstance
+            playerInstance.prepareAsync()
         }.onFailure {
+            runCatching { mp?.release() }
+            if (mediaPlayer === mp) mediaPlayer = null
             if (seq == speechSeq) {
                 voiceCoach.speak(fallbackText, hinglishMode = hinglish, rate = rate) {
                     if (seq == speechSeq) onDone?.invoke()
@@ -771,7 +828,6 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
                         config = cfg,
                         slideTexts = slideTexts,
                         hinglish = hinglish,
-                        paceDelayMs = 1500L,
                     ) { done, total ->
                         _ui.update { it.copy(prepDone = done, prepTotal = total) }
                     }
@@ -845,12 +901,12 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun openGalleryTopic(topicId: String?) {
         stopSpeaking()
-        _ui.update { it.copy(galleryTopicId = topicId, galleryAlt = false) }
+        _ui.update { it.copy(galleryTopicId = topicId, galleryAlt = false, fullscreenFrameIndex = 0) }
     }
 
     fun toggleGalleryAlt() {
         stopSpeaking()
-        _ui.update { it.copy(galleryAlt = !it.galleryAlt) }
+        _ui.update { it.copy(galleryAlt = !it.galleryAlt, fullscreenFrameIndex = 0) }
     }
 
     fun toggleChalkMode() = _ui.update { it.copy(chalkMode = !it.chalkMode) }
@@ -866,7 +922,14 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         val custom = _ui.value.customTopics.firstOrNull { it.id == topicId }
         val topics = _ui.value.curriculum.topics
         val baseTopic = custom ?: topics.firstOrNull { it.id == topicId } ?: topics.firstOrNull() ?: return
-        _ui.update { it.copy(tab = MainTab.LEARN, openDayId = null, teacher = TeacherSessionState(topic = baseTopic)) }
+        _ui.update {
+            it.copy(
+                tab = MainTab.LEARN,
+                openDayId = null,
+                fullscreenFrameIndex = 0,
+                teacher = TeacherSessionState(topic = baseTopic),
+            )
+        }
         viewModelScope.launch {
             val cachedDeep = repository.loadPreparedLesson(topicId)
             if (cachedDeep != null) {
@@ -1128,7 +1191,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
         stopSpeaking()
         _ui.update { st ->
             val t = st.teacher ?: return@update st
-            st.copy(teacher = t.copy(stage = stage, pickedOption = null))
+            st.copy(teacher = t.copy(stage = stage, pickedOption = null), fullscreenFrameIndex = 0)
         }
         if (stage == "summary") saveTeacherSessionMastery()
     }
@@ -2028,7 +2091,7 @@ class PrepBoardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun clearChatHistory() {
-        updateProgress { it.copy(chatHistory = emptyList()) }
+        updateProgress(pushOnly = true) { it.copy(chatHistory = emptyList()) }
         showToast("Chat history cleared")
     }
 

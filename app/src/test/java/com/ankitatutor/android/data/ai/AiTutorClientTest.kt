@@ -379,7 +379,7 @@ class AiTutorClientTest {
     @Test
     fun `normalizeForSpeech generically handles Unicode digits, arbitrary powers, and code operators`() {
         val spoken = AiTutorClient.normalizeForSpeech(
-            "For n = १०^१२ or 2^k and n^4, O(V * E) with a != b && c >= d => i++ and j--.",
+            "For n = १०^१२ or 2^k and n^4, O(V * E) with a != b && c >= d => i++ and j--, dp[i][j], ConcurrentHashMap, array--so.",
         )
         assertTrue(spoken.contains("10 to the power 12"))
         assertTrue(spoken.contains("2 to the power k"))
@@ -391,6 +391,108 @@ class AiTutorClientTest {
         assertTrue(spoken.contains("implies"))
         assertTrue(spoken.contains("i plus plus"))
         assertTrue(spoken.contains("j minus minus"))
+        assertTrue(spoken.contains("dp of i of j"))
+        assertTrue(spoken.contains("Concurrent Hash Map"))
+        assertTrue(spoken.contains("array--so"))
+    }
+
+    @Test
+    fun `AdaptiveTtsPacer dynamically widens on 429 and converges to sweet spot on successes`() {
+        val pacer = AdaptiveTtsPacer(initialDelayMs = 800L, minDelayMs = 400L, maxDelayMs = 15_000L)
+        assertEquals(800L, pacer.currentDelayMs())
+
+        // Server supplies Retry-After = 5s -> pacer honors 5s cooldown, widens interval & sets safe floor
+        val cooldown = pacer.recordRateLimit(retryAfterMs = 5_000L)
+        assertEquals(5_000L, cooldown)
+        assertEquals(2_000L, pacer.currentDelayMs())
+        assertEquals(1_400L, pacer.floorDelayMs())
+
+        // 3 consecutive successes probe faster by 300ms
+        pacer.recordSuccess()
+        pacer.recordSuccess()
+        assertEquals(1_700L, pacer.recordSuccess())
+
+        // Next 3 successes probe down to the learned safe floor (1_400ms) and don't drop below it immediately
+        pacer.recordSuccess()
+        pacer.recordSuccess()
+        assertEquals(1_400L, pacer.recordSuccess())
+    }
+
+    @Test
+    fun `preloadDeterministicSlides dynamically adapts across 429 Retry-After without dropping slides`() = runTest {
+        val validWav = ByteArray(16).apply {
+            this[0] = 'R'.code.toByte()
+            this[1] = 'I'.code.toByte()
+            this[2] = 'F'.code.toByte()
+            this[3] = 'F'.code.toByte()
+        }
+        val wavB64 = java.util.Base64.getEncoder().encodeToString(validWav)
+        val okBody = """{"steps":[{"type":"model_output","content":[{"type":"audio","data":"$wavB64"}]}]}"""
+
+        // Slide 1: both TTS models hit 429 with Retry-After: 4 on first attempt, then primary succeeds on retry!
+        geminiServer.enqueue(MockResponse().setResponseCode(429).addHeader("Retry-After", "4").setBody("""{"error":{"message":"RPM limit"}}"""))
+        geminiServer.enqueue(MockResponse().setResponseCode(429).addHeader("Retry-After", "4").setBody("""{"error":{"message":"RPM limit"}}"""))
+        geminiServer.enqueue(MockResponse().setResponseCode(200).setBody(okBody))
+        // Slide 2: succeeds immediately on first try
+        geminiServer.enqueue(MockResponse().setResponseCode(200).setBody(okBody))
+
+        val pacer = AdaptiveTtsPacer(initialDelayMs = 800L)
+        val recordedDelays = mutableListOf<Long>()
+        val cached = client.preloadDeterministicSlides(
+            config = AiKeyConfig(geminiKey = "gem_test"),
+            slideTexts = listOf("Slide one intro", "Slide two trace"),
+            hinglish = true,
+            pacer = pacer,
+            delayFn = { ms -> recordedDelays.add(ms) },
+        )
+
+        assertEquals(2, cached)
+        assertTrue(recordedDelays.contains(4_000L)) // Honored server Retry-After cooldown
+        assertTrue(recordedDelays.last() >= 2_000L) // Widened dynamic pacing before Slide 2
+    }
+
+    @Test
+    fun `synthesizeNaturalSpeech retries live 429 and rejects corrupt non-RIFF audio`() = runTest {
+        val corruptB64 = java.util.Base64.getEncoder().encodeToString("NOT_A_WAV_FILE".toByteArray())
+        val validWav = ByteArray(16).apply {
+            this[0] = 'R'.code.toByte()
+            this[1] = 'I'.code.toByte()
+            this[2] = 'F'.code.toByte()
+            this[3] = 'F'.code.toByte()
+        }
+        val validB64 = java.util.Base64.getEncoder().encodeToString(validWav)
+
+        // Attempt 1: both models 429; Attempt 2: primary returns valid RIFF WAV
+        geminiServer.enqueue(MockResponse().setResponseCode(429).addHeader("Retry-After", "3").setBody("""{"error":{"message":"Quota"}}"""))
+        geminiServer.enqueue(MockResponse().setResponseCode(429).addHeader("Retry-After", "3").setBody("""{"error":{"message":"Quota"}}"""))
+        geminiServer.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"steps":[{"type":"model_output","content":[{"type":"audio","data":"$validB64"}]}]}""",
+            ),
+        )
+        val liveRes = client.synthesizeNaturalSpeech(
+            config = AiKeyConfig(geminiKey = "gem_test"),
+            rawText = "Live doubt answer",
+            hinglish = true,
+            maxRateLimitRetries = 1,
+            delayFn = { },
+        )
+        assertTrue(liveRes.isSuccess)
+        assertEquals(16, liveRes.getOrThrow().size)
+
+        // Corrupt non-RIFF payload must fail cleanly instead of polluting disk cache
+        geminiServer.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"steps":[{"type":"model_output","content":[{"type":"audio","data":"$corruptB64"}]}]}""",
+            ),
+        )
+        val corruptRes = client.synthesizeNaturalSpeech(
+            config = AiKeyConfig(geminiKey = "gem_test"),
+            rawText = "Corrupt audio check",
+            hinglish = false,
+            delayFn = { },
+        )
+        assertTrue(corruptRes.isFailure)
     }
 
     @Test

@@ -57,7 +57,62 @@ data class SimulatedStudentAudit(
 class AiRateLimitException(
     message: String,
     val retryAfterHint: String? = null,
+    val retryAfterMs: Long? = null,
 ) : IllegalStateException(message)
+
+/**
+ * TCP/AIMD-inspired adaptive rate-limit pacer for Gemini 3.8 TTS synthesis.
+ * Starts brisk (no hardcoded 4.2s penalty on fast/paid keys), multiplicatively backs off
+ * and raises a learned safe floor on HTTP 429 (honoring server Retry-After headers), and
+ * additively probes faster after consecutive clean successes until it locks onto the exact
+ * sweet spot for the user's current API tier.
+ */
+class AdaptiveTtsPacer(
+    initialDelayMs: Long = 800L,
+    private val minDelayMs: Long = 400L,
+    private val maxDelayMs: Long = 15_000L,
+    private val probeStepMs: Long = 300L,
+    private val successesBeforeProbe: Int = 3,
+    private val successesBeforeFloorRelax: Int = 10,
+) {
+    private val lock = Any()
+    private var currentDelayMs: Long = initialDelayMs.coerceIn(minDelayMs, maxDelayMs)
+    private var floorDelayMs: Long = minDelayMs
+    private var consecutiveOk: Int = 0
+    private var rateLimitHits: Int = 0
+
+    fun currentDelayMs(): Long = synchronized(lock) { currentDelayMs }
+
+    fun floorDelayMs(): Long = synchronized(lock) { floorDelayMs }
+
+    fun recordSuccess(): Long = synchronized(lock) {
+        consecutiveOk++
+        if (consecutiveOk % successesBeforeProbe == 0) {
+            currentDelayMs = (currentDelayMs - probeStepMs).coerceAtLeast(floorDelayMs)
+        }
+        if (consecutiveOk >= successesBeforeFloorRelax && floorDelayMs > minDelayMs) {
+            floorDelayMs = (floorDelayMs - 200L).coerceAtLeast(minDelayMs)
+            currentDelayMs = currentDelayMs.coerceAtMost(maxOf(floorDelayMs, currentDelayMs - 200L))
+        }
+        currentDelayMs
+    }
+
+    /**
+     * Records a 429 / transient rate limit, widens pacing multiplicatively, raises the learned
+     * safe floor, and returns the exact cooldown wait duration (ms) before retrying the slide.
+     */
+    fun recordRateLimit(retryAfterMs: Long? = null): Long = synchronized(lock) {
+        consecutiveOk = 0
+        rateLimitHits++
+        val widened = maxOf((currentDelayMs * 2L), 2_000L).coerceAtMost(maxDelayMs)
+        currentDelayMs = widened
+        val learnedFloor = (widened * 70L / 100L).coerceIn(minDelayMs, maxDelayMs)
+        floorDelayMs = maxOf(floorDelayMs, learnedFloor)
+        val defaultCooldown = maxOf(8_000L, widened * 2L + (rateLimitHits.coerceAtMost(3) * 4_000L))
+            .coerceAtMost(60_000L)
+        retryAfterMs?.coerceIn(2_000L, 65_000L) ?: defaultCooldown
+    }
+}
 
 class AiTutorClient(
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
@@ -71,6 +126,7 @@ class AiTutorClient(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    val ttsPacer = AdaptiveTtsPacer()
 
     fun buildContextSummary(
         curriculum: CurriculumData,
@@ -653,6 +709,8 @@ class AiTutorClient(
         config: AiKeyConfig,
         rawText: String,
         hinglish: Boolean = false,
+        maxRateLimitRetries: Int = 0,
+        delayFn: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
     ): Result<ByteArray> = withContext(Dispatchers.IO) {
         if (config.geminiKey.isBlank()) {
             return@withContext Result.failure(
@@ -672,7 +730,7 @@ class AiTutorClient(
             val cacheFile = ttsCacheFile(config.geminiTtsModel, config.tutorVoice, style, spokenText)
             if (cacheFile != null && cacheFile.exists() && cacheFile.length() >= 12) {
                 val cached = cacheFile.readBytes()
-                if (cached.size >= 4 && cached[0] == 'R'.code.toByte() && cached[1] == 'I'.code.toByte() && cached[2] == 'F'.code.toByte() && cached[3] == 'F'.code.toByte()) {
+                if (isValidWavHeader(cached)) {
                     return@withContext Result.success(cached)
                 } else {
                     runCatching { cacheFile.delete() }
@@ -685,30 +743,48 @@ class AiTutorClient(
             }
             val modelsToTry = listOf(config.geminiTtsModel, backupModel)
             var lastError: Exception? = null
-            for (ttsModel in modelsToTry) {
-                try {
-                    val wavBytes = callGeminiTtsModel(config, ttsModel, spokenText, style)
-                    cacheFile?.let { file ->
-                        runCatching {
-                            file.parentFile?.mkdirs()
-                            val tmp = java.io.File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
-                            tmp.writeBytes(wavBytes)
-                            if (!tmp.renameTo(file)) {
-                                file.writeBytes(wavBytes)
-                                tmp.delete()
+            val totalAttempts = maxRateLimitRetries.coerceAtLeast(0) + 1
+            for (attempt in 0 until totalAttempts) {
+                if (attempt > 0) {
+                    val retryAfter = (lastError as? AiRateLimitException)?.retryAfterMs
+                    val waitMs = ttsPacer.recordRateLimit(retryAfter).coerceAtMost(15_000L)
+                    delayFn(waitMs)
+                }
+                for (ttsModel in modelsToTry) {
+                    try {
+                        val wavBytes = callGeminiTtsModel(config, ttsModel, spokenText, style)
+                        if (!isValidWavHeader(wavBytes)) {
+                            throw IllegalStateException("Invalid audio payload returned by Gemini TTS.")
+                        }
+                        ttsPacer.recordSuccess()
+                        cacheFile?.let { file ->
+                            runCatching {
+                                file.parentFile?.mkdirs()
+                                val tmp = java.io.File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
+                                tmp.writeBytes(wavBytes)
+                                if (!tmp.renameTo(file)) {
+                                    file.writeBytes(wavBytes)
+                                    tmp.delete()
+                                }
                             }
                         }
+                        return@withContext Result.success(wavBytes)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        lastError = e
+                        val msg = e.message ?: ""
+                        val canFallback = e is AiRateLimitException ||
+                            msg.contains("429") || msg.contains("503") || msg.contains("500") || msg.contains("404") ||
+                            msg.contains("rate limit", ignoreCase = true) || msg.contains("quota", ignoreCase = true)
+                        if (!canFallback) throw e
                     }
-                    return@withContext Result.success(wavBytes)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    lastError = e
-                    val msg = e.message ?: ""
-                    val canFallback = msg.contains("429") || msg.contains("503") || msg.contains("500") || msg.contains("404") ||
-                        msg.contains("rate limit", ignoreCase = true) || msg.contains("quota", ignoreCase = true)
-                    if (!canFallback) throw e
                 }
+                val errMsg = lastError?.message.orEmpty()
+                val retryable = lastError is AiRateLimitException ||
+                    errMsg.contains("429") || errMsg.contains("503") ||
+                    errMsg.contains("rate limit", ignoreCase = true) || errMsg.contains("quota", ignoreCase = true)
+                if (!retryable) break
             }
             Result.failure(lastError ?: IllegalStateException("All Gemini TTS models rate-limited."))
         } catch (e: CancellationException) {
@@ -717,6 +793,13 @@ class AiTutorClient(
             Result.failure(e)
         }
     }
+
+    private fun isValidWavHeader(bytes: ByteArray): Boolean =
+        bytes.size >= 12 &&
+            bytes[0] == 'R'.code.toByte() &&
+            bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() &&
+            bytes[3] == 'F'.code.toByte()
 
     private fun callGeminiTtsModel(
         config: AiKeyConfig,
@@ -782,39 +865,49 @@ class AiTutorClient(
 
         httpClient.newCall(req).execute().use { resp ->
             val bodyStr = resp.body?.string().orEmpty()
-            val root = runCatching { json.parseToJsonElement(bodyStr).jsonObject }.getOrNull()
+            val root = runCatching { json.parseToJsonElement(bodyStr) as? JsonObject }.getOrNull()
             if (!resp.isSuccessful) {
-                val msg = root?.get("error")?.jsonObject?.get("message")?.jsonPrimitive?.content
+                val errObj = root?.get("error") as? JsonObject
+                val msg = (errObj?.get("message") as? JsonPrimitive)?.contentOrNull
                     ?: "HTTP ${resp.code}"
+                if (resp.code == 429 || msg.contains("rate limit", ignoreCase = true) || msg.contains("quota", ignoreCase = true)) {
+                    throw AiRateLimitException(
+                        "HTTP ${resp.code}: $msg",
+                        extractResetHint(resp, msg),
+                        extractRetryAfterMs(resp, msg),
+                    )
+                }
                 throw IllegalStateException("HTTP ${resp.code}: $msg")
             }
-            val steps = root?.get("steps")?.jsonArray ?: JsonArray(emptyList())
+            val steps = (root?.get("steps") as? JsonArray) ?: JsonArray(emptyList())
             val audioB64 = steps
                 .mapNotNull { it as? JsonObject }
-                .filter { it["type"]?.jsonPrimitive?.content == "model_output" }
-                .flatMap { it["content"]?.jsonArray ?: JsonArray(emptyList()) }
+                .filter { (it["type"] as? JsonPrimitive)?.contentOrNull == "model_output" }
+                .flatMap { (it["content"] as? JsonArray) ?: JsonArray(emptyList()) }
                 .mapNotNull { it as? JsonObject }
-                .lastOrNull { it["type"]?.jsonPrimitive?.content == "audio" }
-                ?.get("data")?.jsonPrimitive?.content
+                .lastOrNull { (it["type"] as? JsonPrimitive)?.contentOrNull == "audio" }
+                ?.let { (it["data"] as? JsonPrimitive)?.contentOrNull }
                 ?: throw IllegalStateException("No audio data returned by Gemini TTS.")
             return java.util.Base64.getDecoder().decode(audioB64)
         }
     }
 
     /**
-     * Politely pre-caches ONLY deterministic lesson slides (intro + main whiteboard frames)
-     * into disk cache so hitting Play starts instantaneously with zero mid-lesson pauses.
-     * Already-cached slides make zero API calls; stops cleanly on rate-limit.
+     * Dynamically pre-caches deterministic lesson slides (intro + whiteboard frames + notes)
+     * into disk cache using AIMD adaptive pacing so EVERY slide keeps the exact same studio
+     * voice without hardcoded slow delays. Already-cached slides make zero API calls.
      */
     suspend fun preloadDeterministicSlides(
         config: AiKeyConfig,
         slideTexts: List<String>,
         hinglish: Boolean = true,
-        paceDelayMs: Long = 1800L,
+        pacer: AdaptiveTtsPacer = ttsPacer,
+        delayFn: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
         onProgress: (cached: Int, total: Int) -> Unit = { _, _ -> },
     ): Int {
         if (config.geminiKey.isBlank()) return 0
         var ready = 0
+        var apiCallsMade = 0
         val total = slideTexts.size
         val style = buildString {
             append(config.tutorStyle)
@@ -832,27 +925,38 @@ class AiTutorClient(
                 onProgress(ready, total)
                 continue
             }
-            if (ready > 0 && paceDelayMs > 0) kotlinx.coroutines.delay(paceDelayMs)
-            // Retry politely across RPM cooldowns so ALL slides stay on the EXACT SAME uniform studio voice!
+            if (apiCallsMade > 0) {
+                val dynamicPaceMs = pacer.currentDelayMs()
+                if (dynamicPaceMs > 0L) delayFn(dynamicPaceMs)
+            }
+            // AIMD retry loop: dynamically adapts pacing & cooldowns to server Retry-After headers
+            // so ALL slides stay on the EXACT SAME uniform studio voice!
             var cachedSlide = false
-            val backoffDelaysMs = longArrayOf(0L, 12_000L, 25_000L, 40_000L)
-            for (attempt in backoffDelaysMs.indices) {
-                if (attempt > 0) kotlinx.coroutines.delay(backoffDelaysMs[attempt])
+            val maxRetries = 4
+            for (attempt in 0 until maxRetries) {
+                apiCallsMade++
                 val res = synthesizeNaturalSpeech(config, raw, hinglish)
                 if (res.isSuccess) {
+                    if (pacer !== ttsPacer) pacer.recordSuccess()
                     cachedSlide = true
                     break
                 }
-                val errMsg = res.exceptionOrNull()?.message.orEmpty()
-                val isTransientRpm = errMsg.contains("429") || errMsg.contains("503") ||
+                val err = res.exceptionOrNull()
+                val errMsg = err?.message.orEmpty()
+                val isTransientRpm = err is AiRateLimitException ||
+                    errMsg.contains("429") || errMsg.contains("503") ||
                     errMsg.contains("rate limit", ignoreCase = true) || errMsg.contains("quota", ignoreCase = true)
                 if (!isTransientRpm) break
+                val cooldownMs = pacer.recordRateLimit((err as? AiRateLimitException)?.retryAfterMs)
+                if (attempt < maxRetries - 1) {
+                    delayFn(cooldownMs)
+                }
             }
             if (cachedSlide) {
                 ready++
                 onProgress(ready, total)
             } else {
-                break // Daily quota exhausted after retries; keep all already-cached studio slides on disk
+                break // Daily quota exhausted after adaptive retries; keep all cached studio slides on disk
             }
         }
         return ready
@@ -954,9 +1058,10 @@ class AiTutorClient(
                 .replace(Regex("₹(\\d+)"), "$1 rupees")
                 .replace(Regex("~(\\d+)ms"), "around $1 milliseconds")
                 .replace(Regex("([a-zA-Z]+)\\+\\+"), "$1 plus plus")
-                .replace(Regex("([a-zA-Z]+)--"), "$1 minus minus")
+                .replace(Regex("([a-zA-Z]+)--(?!\\w)"), "$1 minus minus")
                 .replace("Deque<Character>", "Deque of Character")
                 .replace("new ArrayDeque<>()", "new ArrayDeque")
+                .replace(Regex("([a-zA-Z]+)\\[([^\\]]+)\\]\\[([^\\]]+)\\]"), "$1 of $2 of $3")
                 .replace(Regex("([a-zA-Z]+)\\[([^\\]]+)\\]"), "$1 of $2")
                 .replace("Math.max", "Math dot max")
                 .replace("Math.min", "Math dot min")
@@ -977,8 +1082,8 @@ class AiTutorClient(
                 .replace("≈", " approximately ")
                 .replace("·", ", ")
                 .replace("@Transactional", "at Transactional")
-                .replace("HashMap", "Hash Map")
                 .replace("ConcurrentHashMap", "Concurrent Hash Map")
+                .replace("HashMap", "Hash Map")
                 .replace("CompletableFuture", "Completable Future")
                 .replace("PriorityQueue", "Priority Queue")
                 .replace("txn_", "transaction ")
@@ -1389,6 +1494,35 @@ class AiTutorClient(
         )
     }
 
+    private fun extractRetryAfterMs(resp: okhttp3.Response, errorMsg: String): Long? {
+        val retryAfter = resp.header("Retry-After")?.trim()
+        if (!retryAfter.isNullOrBlank()) {
+            retryAfter.toDoubleOrNull()?.let { return (it * 1000.0).toLong().coerceAtLeast(1_000L) }
+        }
+        val headerVal = resp.header("x-ratelimit-reset-requests")?.trim()
+            ?: resp.header("x-ratelimit-reset-tokens")?.trim()
+        if (!headerVal.isNullOrBlank()) {
+            parseDurationToMs(headerVal)?.let { return it }
+        }
+        val inMsg = Regex("""retry\s+in\s+([0-9]+(?:\.[0-9]+)?\s*(?:ms|s|sec|seconds|m|min|minutes|h|hours))""", RegexOption.IGNORE_CASE)
+            .find(errorMsg)?.groupValues?.get(1)?.trim()
+        return inMsg?.let { parseDurationToMs(it) }
+    }
+
+    private fun parseDurationToMs(raw: String): Long? {
+        val m = Regex("""^([0-9]+(?:\.[0-9]+)?)\s*(ms|s|sec|seconds|m|min|minutes|h|hours)?$""", RegexOption.IGNORE_CASE)
+            .find(raw.trim()) ?: return null
+        val n = m.groupValues[1].toDoubleOrNull() ?: return null
+        val unit = m.groupValues[2].lowercase()
+        val ms = when {
+            unit == "ms" -> n
+            unit.startsWith("h") -> n * 3_600_000.0
+            unit.startsWith("m") -> n * 60_000.0
+            else -> n * 1_000.0
+        }
+        return ms.toLong().coerceAtLeast(1_000L)
+    }
+
     private fun extractResetHint(resp: okhttp3.Response, errorMsg: String): String? {
         val retryAfter = resp.header("Retry-After")?.trim()
         if (!retryAfter.isNullOrBlank()) {
@@ -1437,9 +1571,10 @@ class AiTutorClient(
     }
 
     private fun extractGeminiText(root: JsonObject?): String {
-        val parts = root?.get("candidates")?.jsonArray?.firstOrNull()
-            ?.jsonObject?.get("content")?.jsonObject?.get("parts")?.jsonArray
-            ?: JsonArray(emptyList())
+        val candidates = root?.get("candidates") as? JsonArray ?: return ""
+        val firstCand = candidates.firstOrNull() as? JsonObject ?: return ""
+        val content = firstCand["content"] as? JsonObject ?: return ""
+        val parts = content["parts"] as? JsonArray ?: JsonArray(emptyList())
         return parts.mapNotNull { el ->
             val obj = el as? JsonObject ?: return@mapNotNull null
             if ((obj["thought"] as? JsonPrimitive)?.booleanOrNull == true) return@mapNotNull null

@@ -98,7 +98,7 @@ fun LearnScreen(
                 }
             }
             ui.learnView == LearnView.PLAN -> CoursePlanScreen(ui = ui, vm = vm)
-            ui.learnView == LearnView.GALLERY -> WhiteboardsGalleryScreen(ui = ui, vm = vm)
+            ui.learnView == LearnView.GALLERY -> WhiteboardsGalleryScreen(ui = ui, vm = vm, onRequestMic = onRequestMic)
             else -> LearnHubScreen(ui = ui, vm = vm)
         }
 
@@ -1362,7 +1362,7 @@ private fun TeacherSessionScreen(
                             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("CHAPTER 1 · CONTEXT & REAL-WORLD USE CASE", style = MaterialTheme.typography.labelSmall, color = accent)
                                 Text(topic.title, style = MaterialTheme.typography.headlineSmall, color = ink)
-                                Text(useCaseDisplay, style = MaterialTheme.typography.bodyLarge, color = ink)
+                                RichFormattedText(raw = useCaseDisplay, textColor = ink)
                                 if (topic.linkedDsa.isNotEmpty()) {
                                     Text(
                                         text = "DSA Implementations covered: ${topic.linkedDsa.joinToString(" · ")}",
@@ -1473,8 +1473,8 @@ private fun TeacherSessionScreen(
                                     )
                                 }
                                 if (showStep1Notes) {
-                                    val body = if (hinglish && topic.step1.hinglish.isNotBlank()) topic.step1.hinglish else topic.step1.body
-                                    Text(body, style = MaterialTheme.typography.bodyMedium)
+                                    val body = topic.step1.body.ifBlank { topic.step1.hinglish }
+                                    RichFormattedText(raw = body)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(onClick = { vm.speak(body) }) { Text("Listen") }
                                         TextButton(onClick = { vm.stopSpeaking() }) { Text("Stop") }
@@ -1538,6 +1538,14 @@ private fun TeacherSessionScreen(
                             prepActive = ui.prepActive,
                             prepDone = ui.prepDone,
                             prepTotal = ui.prepTotal,
+                            externalPaused = ui.fullscreenSpec != null,
+                            initialFrameIndex = ui.fullscreenFrameIndex,
+                            onFrameChange = { vm.setFullscreenFrameIndex(it) },
+                            doubtBusy = ui.boardDoubtBusy,
+                            doubtReply = ui.boardDoubtReply,
+                            onAskDoubt = { cap, items, q -> vm.askWhiteboardDoubt(cap, items, q) },
+                            onClearDoubt = { vm.clearWhiteboardDoubt() },
+                            onRequestDoubtMic = { cb -> onRequestMic("board_doubt", cb) },
                             onToggleChalk = { vm.toggleChalkMode() },
                             onToggleNarrate = { vm.toggleNarrate() },
                             onCycleSpeed = { vm.cycleSpeechRate() },
@@ -1620,8 +1628,8 @@ private fun TeacherSessionScreen(
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("CHAPTER 4 · JAVA & PRODUCTION DEPTH", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 Text(topic.step2.title, style = MaterialTheme.typography.titleLarge)
-                                val body = if (hinglish && topic.step2.hinglish.isNotBlank()) topic.step2.hinglish else topic.step2.body
-                                Text(body, style = MaterialTheme.typography.bodyLarge)
+                                val body = topic.step2.body.ifBlank { topic.step2.hinglish }
+                                RichFormattedText(raw = body)
                                 topic.complexity?.let { cx ->
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
@@ -2143,6 +2151,7 @@ private fun CourseDayDetailScreen(
 private fun WhiteboardsGalleryScreen(
     ui: PrepBoardUiState,
     vm: PrepBoardViewModel,
+    onRequestMic: (String, (String) -> Unit) -> Unit,
 ) {
     val allGalleryTopics = remember(ui.curriculum.topics, ui.customTopics) { ui.customTopics + ui.curriculum.topics }
     val activeTopic = ui.galleryTopicId?.let { id -> allGalleryTopics.firstOrNull { it.id == id } }
@@ -2184,6 +2193,14 @@ private fun WhiteboardsGalleryScreen(
                     prepDone = ui.prepDone,
                     prepTotal = ui.prepTotal,
                     isFullscreen = false,
+                    externalPaused = ui.fullscreenSpec != null,
+                    initialFrameIndex = ui.fullscreenFrameIndex,
+                    onFrameChange = { vm.setFullscreenFrameIndex(it) },
+                    doubtBusy = ui.boardDoubtBusy,
+                    doubtReply = ui.boardDoubtReply,
+                    onAskDoubt = { cap, items, q -> vm.askWhiteboardDoubt(cap, items, q) },
+                    onClearDoubt = { vm.clearWhiteboardDoubt() },
+                    onRequestDoubtMic = { cb -> onRequestMic("board_doubt", cb) },
                     onToggleChalk = { vm.toggleChalkMode() },
                     onToggleNarrate = { vm.toggleNarrate() },
                     onCycleSpeed = { vm.cycleSpeechRate() },

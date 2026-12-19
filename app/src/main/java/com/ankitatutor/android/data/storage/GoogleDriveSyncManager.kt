@@ -61,7 +61,7 @@ class GoogleDriveSyncManager(private val context: Context) {
 
     fun signOut(): CloudSyncState {
         releaseSavedUriPermission()
-        prefs.edit().remove(KEY_EMAIL).remove(KEY_DRIVE_URI).remove(KEY_LAST_SYNC).apply()
+        prefs.edit().remove(KEY_EMAIL).remove(KEY_DRIVE_URI).remove(KEY_LAST_SYNC).remove(KEY_PENDING_AUTH_PUSH).apply()
         return loadState()
     }
 
@@ -69,6 +69,13 @@ class GoogleDriveSyncManager(private val context: Context) {
         prefs.edit().putBoolean(KEY_AUTO_SYNC, enabled).apply()
         return loadState()
     }
+
+    fun markPendingAuthoritativePush() {
+        prefs.edit().putBoolean(KEY_PENDING_AUTH_PUSH, true).apply()
+    }
+
+    fun isPendingAuthoritativePush(): Boolean =
+        prefs.getBoolean(KEY_PENDING_AUTH_PUSH, false)
 
     fun linkDriveUri(uri: Uri): CloudSyncState {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -79,7 +86,7 @@ class GoogleDriveSyncManager(private val context: Context) {
 
     fun unlinkDrive(): CloudSyncState {
         releaseSavedUriPermission()
-        prefs.edit().remove(KEY_DRIVE_URI).remove(KEY_LAST_SYNC).apply()
+        prefs.edit().remove(KEY_DRIVE_URI).remove(KEY_LAST_SYNC).remove(KEY_PENDING_AUTH_PUSH).apply()
         return loadState()
     }
 
@@ -103,7 +110,10 @@ class GoogleDriveSyncManager(private val context: Context) {
                     out.flush()
                 } ?: throw IllegalStateException("Unable to write to Google Drive file.")
                 val now = Instant.now().toString()
-                prefs.edit().putString(KEY_LAST_SYNC, now).apply()
+                prefs.edit()
+                    .putString(KEY_LAST_SYNC, now)
+                    .putBoolean(KEY_PENDING_AUTH_PUSH, false)
+                    .apply()
                 now
             }
         }
@@ -125,10 +135,12 @@ class GoogleDriveSyncManager(private val context: Context) {
 
     companion object {
         val driveMutex = Mutex()
+        val syncTransactionMutex = Mutex()
         private const val PREFS_NAME = "prepboard_google_drive_sync"
         private const val KEY_EMAIL = "google_account_email"
         private const val KEY_DRIVE_URI = "google_drive_saf_uri"
         private const val KEY_LAST_SYNC = "last_synced_iso"
         private const val KEY_AUTO_SYNC = "auto_sync_enabled"
+        private const val KEY_PENDING_AUTH_PUSH = "pending_authoritative_push"
     }
 }
