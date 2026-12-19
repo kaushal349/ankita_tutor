@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized Graduation Cap + Gold Accent -->
+    <path
+        android:fillColor="#E8A317"
+        android:pathData="M54,26 L84,41 L54,56 L24,41 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,49 L34,65 C34,71 43,76 54,76 C65,76 74,71 74,65 L74,49 L54,59 Z" />
+    <path
+        android:fillColor="#F2B93B"
+        android:pathData="M81,43 L85,43 L85,68 L81,68 Z" />
+</vector>

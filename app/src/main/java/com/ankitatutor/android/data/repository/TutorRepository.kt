@@ -1,0 +1,88 @@
+package com.ankitatutor.android.data.repository
+
+import android.content.Context
+import com.ankitatutor.android.data.model.CurriculumData
+import com.ankitatutor.android.data.model.ProgressExportEnvelope
+import com.ankitatutor.android.data.model.UserProgress
+import com.ankitatutor.android.domain.AdaptiveEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import java.io.File
+import java.time.Instant
+
+class TutorRepository(private val context: Context) {
+
+    val json: Json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        prettyPrint = true
+        coerceInputValues = true
+    }
+
+    private val progressFile: File
+        get() = File(context.filesDir, PROGRESS_FILE_NAME)
+
+    suspend fun loadCurriculum(): CurriculumData = withContext(Dispatchers.IO) {
+        val raw = context.assets.open(CURRICULUM_ASSET).bufferedReader().use { it.readText() }
+        json.decodeFromString<CurriculumData>(raw)
+    }
+
+    suspend fun loadProgress(): UserProgress = withContext(Dispatchers.IO) {
+        val loaded = if (progressFile.exists()) {
+            runCatching {
+                json.decodeFromString<UserProgress>(progressFile.readText())
+            }.getOrDefault(UserProgress())
+        } else {
+            UserProgress()
+        }
+        val today = AdaptiveEngine.todayIso()
+        if (today !in loaded.visits) {
+            val updated = loaded.copy(visits = (loaded.visits + today).distinct().sorted())
+            saveProgress(updated)
+            updated
+        } else {
+            loaded
+        }
+    }
+
+    suspend fun saveProgress(progress: UserProgress) = withContext(Dispatchers.IO) {
+        val tmp = File(context.filesDir, "$PROGRESS_FILE_NAME.tmp")
+        tmp.writeText(json.encodeToString(progress))
+        if (!tmp.renameTo(progressFile)) {
+            progressFile.writeText(tmp.readText())
+            tmp.delete()
+        }
+    }
+
+    fun encodeExportJson(progress: UserProgress): String {
+        val envelope = ProgressExportEnvelope(
+            app = "ankita-interview-tutor",
+            exportedAt = Instant.now().toString(),
+            progress = progress,
+        )
+        return json.encodeToString(envelope)
+    }
+
+    /**
+     * Parses either a wrapped `{ "app": "...", "progress": { ... } }` export
+     * OR a raw `UserProgress` JSON payload, then merges without losing local data.
+     */
+    fun parseAndMergeImport(local: UserProgress, rawJson: String): Result<UserProgress> = runCatching {
+        val element = json.parseToJsonElement(rawJson)
+        val remote = if (element is JsonObject && "progress" in element) {
+            json.decodeFromJsonElement<UserProgress>(element["progress"]!!)
+        } else {
+            json.decodeFromJsonElement<UserProgress>(element)
+        }
+        AdaptiveEngine.mergeProgress(local, remote)
+    }
+
+    companion object {
+        private const val CURRICULUM_ASSET = "curriculum.json"
+        private const val PROGRESS_FILE_NAME = "ankita_tutor_progress.json"
+    }
+}
