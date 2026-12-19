@@ -173,7 +173,7 @@ internal fun cleanMath(input: String): String {
     var s = input
     // Unwrap display & inline LaTeX delimiters
     s = s.replace(Regex("""\$\$([\s\S]*?)\$\$""")) { it.groupValues[1].trim() }
-    s = s.replace(Regex("""\\\[([\s\S]*?)\\]""")) { it.groupValues[1].trim() }
+    s = s.replace(Regex("""\\\[([\s\S]*?)\\\]""")) { it.groupValues[1].trim() }
     s = s.replace(Regex("""\\\((.*?)\\\)""")) { it.groupValues[1].trim() }
     s = s.replace(Regex("""\$([^$\n]+)\$""")) { it.groupValues[1].trim() }
 
@@ -212,12 +212,12 @@ internal fun cleanMath(input: String): String {
     for ((k, v) in replacements) {
         s = s.replace(k, v)
     }
-    s = s.replace(Regex("""\\frac\{([^}]+)}\{([^}]+)}""")) { "(${it.groupValues[1]})/(${it.groupValues[2]})" }
-    s = s.replace(Regex("""\^\{?2}?"""), "²")
-    s = s.replace(Regex("""\^\{?3}?"""), "³")
-    s = s.replace(Regex("""\^\{?n}?"""), "ⁿ")
-    s = s.replace(Regex("""\^\{([^}]+)}""")) { "^${it.groupValues[1]}" }
-    s = s.replace(Regex("""_\{([^}]+)}""")) { "[${it.groupValues[1]}]" }
+    s = s.replace(Regex("""\\frac\{([^}]+)\}\{([^}]+)\}""")) { "(${it.groupValues[1]})/(${it.groupValues[2]})" }
+    s = s.replace(Regex("""\^\{?2\}?"""), "²")
+    s = s.replace(Regex("""\^\{?3\}?"""), "³")
+    s = s.replace(Regex("""\^\{?n\}?"""), "ⁿ")
+    s = s.replace(Regex("""\^\{([^}]+)\}""")) { "^${it.groupValues[1]}" }
+    s = s.replace(Regex("""_\{([^}]+)\}""")) { "[${it.groupValues[1]}]" }
     // Clean stray braces left from \text{...}
     s = s.replace(Regex("""\\([a-zA-Z]+)""")) { it.groupValues[1] }
     return s

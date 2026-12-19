@@ -167,19 +167,21 @@ class MasterclassPrepWorker(
 
         if (cfg.geminiKey.isNotBlank() && slides.isNotEmpty()) {
             publishProgress("Stage 3/3 · Caching offline voice audio (0/${slides.size})...", 0, slides.size, indeterminate = false)
-            aiClient.preloadDeterministicSlides(cfg, slides, hinglish, paceDelayMs = 1500L) { done, total ->
-                val status = "Stage 3/3 · Caching offline audio ($done/$total)..."
-                setProgressAsync(
-                    workDataOf(
-                        KEY_TOPIC_ID to topicId,
-                        KEY_TOPIC_TITLE to topicTitle,
-                        KEY_STATUS to status,
-                        KEY_DONE to done,
-                        KEY_TOTAL to total,
-                    ),
-                )
-                runCatching {
-                    setForegroundAsync(buildForegroundInfo("Preparing $topicTitle", status, done, total.coerceAtLeast(1), false))
+            runCatching {
+                aiClient.preloadDeterministicSlides(cfg, slides, hinglish, paceDelayMs = 1500L) { done, total ->
+                    val status = "Stage 3/3 · Caching offline audio ($done/$total)..."
+                    setProgressAsync(
+                        workDataOf(
+                            KEY_TOPIC_ID to topicId,
+                            KEY_TOPIC_TITLE to topicTitle,
+                            KEY_STATUS to status,
+                            KEY_DONE to done,
+                            KEY_TOTAL to total,
+                        ),
+                    )
+                    runCatching {
+                        setForegroundAsync(buildForegroundInfo("Preparing $topicTitle", status, done, total.coerceAtLeast(1), false))
+                    }
                 }
             }
         }

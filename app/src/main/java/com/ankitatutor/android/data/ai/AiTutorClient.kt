@@ -621,7 +621,7 @@ class AiTutorClient(
         return sendChat(config, listOf(ChatMessage("user", prompt)), sys).map { res ->
             val trimmed = res.text.trim()
             val passed = trimmed.startsWith("[CORRECT]", ignoreCase = true)
-            val clean = trimmed.replace(Regex("^\\[(CORRECT|NEEDS_FIX)]\\s*", RegexOption.IGNORE_CASE), "").trim()
+            val clean = trimmed.replace(Regex("^\\[(CORRECT|NEEDS_FIX)\\]\\s*", RegexOption.IGNORE_CASE), "").trim()
             passed to clean
         }
     }
@@ -864,9 +864,9 @@ class AiTutorClient(
                 .replace(Regex("""O\(\s*n\s*log\s*n\s*\)""", RegexOption.IGNORE_CASE), "Big O of n log n")
                 .replace(Regex("""O\(\s*n\s*log\s*k\s*\)""", RegexOption.IGNORE_CASE), "Big O of n log k")
                 .replace(Regex("""O\(\s*log\s*n\s*\)""", RegexOption.IGNORE_CASE), "Big O of log n")
-                .replace(Regex("""O\(\s*2\s*(?:\^\{?n}?|ⁿ)\s*\)""", RegexOption.IGNORE_CASE), "Big O of 2 to the power n")
-                .replace(Regex("""O\(\s*n\s*(?:\^\{?2}?|²)\s*\)""", RegexOption.IGNORE_CASE), "Big O of n squared")
-                .replace(Regex("""O\(\s*n\s*(?:\^\{?3}?|³)\s*\)""", RegexOption.IGNORE_CASE), "Big O of n cubed")
+                .replace(Regex("""O\(\s*2\s*(?:\^\{?n\}?|ⁿ)\s*\)""", RegexOption.IGNORE_CASE), "Big O of 2 to the power n")
+                .replace(Regex("""O\(\s*n\s*(?:\^\{?2\}?|²)\s*\)""", RegexOption.IGNORE_CASE), "Big O of n squared")
+                .replace(Regex("""O\(\s*n\s*(?:\^\{?3\}?|³)\s*\)""", RegexOption.IGNORE_CASE), "Big O of n cubed")
                 .replace(Regex("""O\(\s*min\([^)]+\)\s*\)""", RegexOption.IGNORE_CASE), "Big O of minimum of n and character set size")
                 .replace("O(α(V))", "nearly constant amortized time")
                 .replace(Regex("""\bO\(([^()]{1,24})\)""")) { "Big O of ${it.groupValues[1]}" }
@@ -904,7 +904,7 @@ class AiTutorClient(
                 .replace("count++", "count plus plus")
                 .replace("Deque<Character>", "Deque of Character")
                 .replace("new ArrayDeque<>()", "new ArrayDeque")
-                .replace(Regex("([a-zA-Z]+)\\[([^\\]]+)]"), "$1 of $2")
+                .replace(Regex("([a-zA-Z]+)\\[([^\\]]+)\\]"), "$1 of $2")
                 .replace("Math.max", "Math dot max")
                 .replace("→", " goes to ")
                 .replace("->", " goes to ")
